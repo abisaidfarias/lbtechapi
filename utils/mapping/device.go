@@ -15,6 +15,7 @@ func DeviceRequestToDevice(device *request.Device) *models.Device {
 		sarValue = *device.SarValue
 	}
 	return &models.Device{
+		SarReference:           device.SarReference,
 		Type:                   device.Type,
 		Brand:                  objID,
 		CommercialModel:        device.CommercialModel,
@@ -81,7 +82,12 @@ func DeviceToDeviceResponse(device *models.Device) *responses.DeviceExpanded {
 
 	brand := new(responses.Brand)
 	brand.ID = device.Brand
+	sarReference := ""
+	if device.SarReference != nil {
+		sarReference = *device.SarReference
+	}
 	return &responses.DeviceExpanded{
+		SarReference:           sarReference,
 		ID:                     device.ID,
 		Type:                   device.Type,
 		Brand:                  *brand,

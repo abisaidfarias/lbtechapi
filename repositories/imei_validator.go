@@ -9,6 +9,8 @@ import (
 
 	"github.com/abisaidfarias/lbtechapi/database"
 	"github.com/abisaidfarias/lbtechapi/models"
+	"github.com/abisaidfarias/lbtechapi/utils"
+	"github.com/abisaidfarias/lbtechapi/utils/imeivalidator"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
@@ -41,6 +43,9 @@ type IImeiValidatorRepository interface {
 	DeleteBatch(primitive.ObjectID) error
 
 	FindExisting([]string) (map[string]models.ImeiRecord, error)
+	// FindExistingSerials returns the oldest stored record of each S/N, keyed
+	// by imeivalidator.SerialKey.
+	FindExistingSerials([]string) (map[string]models.ImeiRecord, error)
 	InsertRecords([]models.ImeiRecord) (inserted int, duplicates []string, err error)
 	GetRecord(imei string) (*models.ImeiRecord, error)
 	ListBatchRecords(batchID primitive.ObjectID, search string, page, limit int) ([]models.ImeiRecord, int64, error)
@@ -64,10 +69,19 @@ var (
 	imeiBatchCountersCollection = database.GetInstance().Collection("imei_batch_counters")
 )
 
-// NextBatchCode returns LOT-YYYYMMDD-NNN with an atomic per-day counter, so
+// imeiSerialCollation compares S/N case-insensitively; the serial index uses
+// the same one (database/mongo.go).
+var imeiSerialCollation = &options.Collation{Locale: "en", Strength: 2}
+
+// ImeiBatchDay is the Chilean day (YYYYMMDD) of a batch code.
+func ImeiBatchDay(at time.Time) string {
+	return at.In(utils.SantiagoLocation()).Format("20060102")
+}
+
+// NextBatchCode returns LOT-YYYYMMDD-NNN (Chilean day) with an atomic per-day counter, so
 // two concurrent uploads never get the same code.
 func (r *imeiValidatorRepository) NextBatchCode(day time.Time) (string, error) {
-	key := day.UTC().Format("20060102")
+	key := ImeiBatchDay(day)
 	var doc struct {
 		Seq int `bson:"seq"`
 	}
@@ -228,8 +242,34 @@ func (r *imeiValidatorRepository) FindExisting(imeis []string) (map[string]model
 	return out, nil
 }
 
+func (r *imeiValidatorRepository) FindExistingSerials(serials []string) (map[string]models.ImeiRecord, error) {
+	out := make(map[string]models.ImeiRecord)
+	opts := options.Find().
+		SetProjection(bson.M{"serial": 1, "batch_id": 1, "status": 1}).
+		SetCollation(imeiSerialCollation)
+	for start := 0; start < len(serials); start += imeiValidatorChunk {
+		end := min(start+imeiValidatorChunk, len(serials))
+		cur, err := imeiRecordsCollection.Find(context.TODO(), bson.M{"serial": bson.M{"$in": serials[start:end]}}, opts)
+		if err != nil {
+			return nil, err
+		}
+		var rows []models.ImeiRecord
+		if err := cur.All(context.TODO(), &rows); err != nil {
+			return nil, err
+		}
+		for _, row := range rows {
+			key := imeivalidator.SerialKey(row.Serial)
+			// ObjectIDs grow with time: keep the oldest record.
+			if prev, ok := out[key]; !ok || row.ID.Hex() < prev.ID.Hex() {
+				out[key] = row
+			}
+		}
+	}
+	return out, nil
+}
+
 // InsertRecords inserts unordered in chunks. An IMEI inserted concurrently by
-// another upload hits the unique index; it is returned in duplicates instead
+// another upload (or its S/N, through device_slot) hits a unique index; it is returned in duplicates instead
 // of failing the whole upload.
 func (r *imeiValidatorRepository) InsertRecords(records []models.ImeiRecord) (int, []string, error) {
 	inserted := 0
@@ -254,7 +294,7 @@ func (r *imeiValidatorRepository) InsertRecords(records []models.ImeiRecord) (in
 				return inserted, duplicates, err
 			}
 			for _, we := range bwe.WriteErrors {
-				if we.Code != 11000 { // duplicate key on the unique imei index
+				if we.Code != 11000 { // duplicate key on imei or device_slot
 					return inserted, duplicates, err
 				}
 				duplicates = append(duplicates, chunk[we.Index].IMEI)

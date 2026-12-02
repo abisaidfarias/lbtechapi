@@ -6,7 +6,6 @@ import (
 	"time"
 
 	"github.com/abisaidfarias/lbtechapi/models"
-	"github.com/abisaidfarias/lbtechapi/repositories"
 	"github.com/abisaidfarias/lbtechapi/utils"
 	"github.com/abisaidfarias/lbtechapi/utils/enums"
 	"github.com/abisaidfarias/lbtechapi/utils/functions"
@@ -28,7 +27,7 @@ type ISmrValidationService interface {
 type smrMultibandaRepo interface {
 	GetByIdExpanded(primitive.ObjectID) (*responses.MultibandaExpanded, error)
 	ApplySmrDecision(primitive.ObjectID, primitive.M, models.SmrValidationEntry) (bool, error)
-	LastGeneratedReportForTechnicalModel(string, primitive.ObjectID) (*repositories.SmrSourceReport, error)
+	multibandaReferenceRepo
 }
 
 type smrDeviceRepo interface {
@@ -58,11 +57,11 @@ func NewSmrValidationService(
 type smrContext struct {
 	user       *responses.User
 	multibanda *responses.MultibandaExpanded
-	source     *repositories.SmrSourceReport
+	reference  *multibandaReference
 }
 
 // load checks the caller (internal user with the claim), that the request is
-// an SMR without testing, and finds the reference report.
+// an SMR without testing, and resolves the reference.
 func (s *smrValidationService) load(multibandaID, userID, claim string) (*smrContext, error) {
 	user, err := s.users.GetByID(userID)
 	if err != nil {
@@ -100,11 +99,11 @@ func (s *smrValidationService) load(multibandaID, userID, claim string) (*smrCon
 	if !functions.UserHasClientAccess(user, m.Company.ID) {
 		return nil, fmt.Errorf("%w", utils.ErrorForbidden)
 	}
-	source, err := s.multibandas.LastGeneratedReportForTechnicalModel(strings.TrimSpace(m.Device.TechnicalModel), m.ID)
+	reference, err := resolveMultibandaReference(s.multibandas, m.Device.ID, m.ID)
 	if err != nil {
 		return nil, err
 	}
-	return &smrContext{user: user, multibanda: m, source: source}, nil
+	return &smrContext{user: user, multibanda: m, reference: reference}, nil
 }
 
 func (s *smrValidationService) Get(multibandaID, userID string) (*responses.SmrValidation, error) {
@@ -129,16 +128,16 @@ func (s *smrValidationService) Approve(
 		req = &request.SmrValidationApprove{}
 	}
 
-	originalFM := ctx.multibanda.Device.CommunicationRadio
-	originalStamp := sourceStamp(ctx.source)
+	originalFM := ctx.reference.FMRadio
+	originalStamp := ctx.reference.StampCode
 	if err := functions.SmrApproveCheck(originalFM, originalStamp, req.FMRadio, req.StampCode, req.Comment); err != nil {
 		return nil, err
 	}
 	stamp := strings.TrimSpace(req.StampCode)
 	comment := strings.TrimSpace(req.Comment)
 
-	// Filling or correcting FM Radio updates the device.
-	if originalFM == nil || *originalFM != *req.FMRadio {
+	// The device follows the approved value, whatever the reference was.
+	if deviceFM := ctx.multibanda.Device.CommunicationRadio; deviceFM == nil || *deviceFM != *req.FMRadio {
 		if err := s.devices.SetCommunicationRadio(ctx.multibanda.Device.ID, *req.FMRadio); err != nil {
 			return nil, err
 		}
@@ -207,8 +206,7 @@ func (s *smrValidationService) Reject(
 		"completed_date":  now,
 		"phase_states":    functions.SmrRejectedStates(),
 	}
-	fm := ctx.multibanda.Device.CommunicationRadio
-	stamp := sourceStamp(ctx.source)
+	fm, stamp := ctx.reference.FMRadio, ctx.reference.StampCode
 	entry := smrLogEntry("reject", now, ctx, name, comment, fm, fm, stamp, stamp)
 	if ok, err := s.multibandas.ApplySmrDecision(ctx.multibanda.ID, set, entry); err != nil {
 		return nil, err
@@ -216,13 +214,6 @@ func (s *smrValidationService) Reject(
 		return nil, utils.NewValidationError(functions.SmrErrNotPending)
 	}
 	return s.Get(multibandaID, userID)
-}
-
-func sourceStamp(source *repositories.SmrSourceReport) string {
-	if source == nil {
-		return ""
-	}
-	return strings.TrimSpace(source.StampCode)
 }
 
 func smrLogEntry(
@@ -234,10 +225,8 @@ func smrLogEntry(
 		FMRadioOriginal: copyBool(fmOriginal), FMRadioFinal: copyBool(fmFinal),
 		StampOriginal: stampOriginal, StampFinal: stampFinal,
 	}
-	if ctx.source != nil {
-		entry.SourceReportID = ctx.source.ReportID
-		entry.SourceMultibanda = ctx.source.MultibandaID
-	}
+	entry.SourceReportID = ctx.reference.ReportID
+	entry.SourceMultibanda = ctx.reference.MultibandaID
 	return entry
 }
 
@@ -253,21 +242,27 @@ func buildSmrValidationResponse(ctx *smrContext) *responses.SmrValidation {
 	v := ctx.multibanda.SmrValidation
 	out := &responses.SmrValidation{
 		Status:        v.Status,
-		FMRadio:       copyBool(ctx.multibanda.Device.CommunicationRadio),
-		StampCode:     sourceStamp(ctx.source),
+		FMRadio:       copyBool(ctx.reference.FMRadio),
+		StampCode:     ctx.reference.StampCode,
+		ValuesSource:  ctx.reference.Source,
+		ValuesDate:    ctx.reference.Date,
+		Request:       smrRequestInfo(ctx.multibanda),
 		Stamps:        enums.ReportStampCatalog,
 		DecidedAt:     v.DecidedAt,
 		DecidedByName: v.DecidedByName,
 		Comment:       v.Comment,
 		Log:           []responses.SmrValidationLogEntry{},
 	}
-	if ctx.source != nil {
+	if last := ctx.reference.LastReport; last != nil {
 		out.LastReport = &responses.SmrLastReport{
-			ID:           ctx.source.ReportID.Hex(),
-			MultibandaID: ctx.source.MultibandaID.Hex(),
-			Type:         ctx.source.Type,
-			ReportDate:   ctx.source.ReportDate,
-			StampCode:    ctx.source.StampCode,
+			ID:              last.ReportID.Hex(),
+			MultibandaID:    last.MultibandaID.Hex(),
+			Type:            last.Type,
+			ReportDate:      last.ReportDate,
+			StampCode:       last.StampCode,
+			SoftwareVersion: last.SoftwareVersion,
+			ReportURL:       last.ReportURL,
+			FMRadio:         reportFMRadioBool(last.FMRadio),
 		}
 	}
 	for _, e := range v.Log {
@@ -279,7 +274,27 @@ func buildSmrValidationResponse(ctx *smrContext) *responses.SmrValidation {
 		if !e.SourceReportID.IsZero() {
 			item.SourceReportID = e.SourceReportID.Hex()
 		}
+		if !e.SourceMultibanda.IsZero() {
+			item.SourceMultibandaID = e.SourceMultibanda.Hex()
+		}
 		out.Log = append(out.Log, item)
 	}
 	return out
+}
+
+func smrRequestInfo(m *responses.MultibandaExpanded) responses.SmrRequestInfo {
+	info := responses.SmrRequestInfo{
+		SoftwareVersion: m.SoftwareVersion,
+		HardwareVersion: m.HardwareVersion,
+		PlatformOs:      m.Device.PlatformOs,
+		OsVersion:       m.OsVersion,
+		SarReference:    m.Device.SarReference,
+		RequestedAt:     m.CreatedDate,
+		RequesterName:   m.RequesterName,
+	}
+	if m.Device.SarValue > 0 {
+		sar := m.Device.SarValue
+		info.SarValue = &sar
+	}
+	return info
 }

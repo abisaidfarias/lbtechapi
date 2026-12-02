@@ -22,6 +22,20 @@ type memImeiRepo struct {
 	seq     int
 	batches map[primitive.ObjectID]models.ImeiBatch
 	records map[string]models.ImeiRecord
+	// beforeInsert simulates another upload landing between lookup and insert.
+	beforeInsert func()
+}
+
+func (m *memImeiRepo) FindExistingSerials(serials []string) (map[string]models.ImeiRecord, error) {
+	out := map[string]models.ImeiRecord{}
+	for _, s := range serials {
+		for _, r := range m.records {
+			if strings.EqualFold(s, r.Serial) {
+				out[strings.ToUpper(s)] = r
+			}
+		}
+	}
+	return out, nil
 }
 
 func newMemImeiRepo() *memImeiRepo {
@@ -121,8 +135,17 @@ func (m *memImeiRepo) FindExisting(imeis []string) (map[string]models.ImeiRecord
 func (m *memImeiRepo) InsertRecords(records []models.ImeiRecord) (int, []string, error) {
 	n := 0
 	var dups []string
+	if m.beforeInsert != nil {
+		hook := m.beforeInsert
+		m.beforeInsert = nil
+		hook()
+	}
+	slots := map[string]bool{}
+	for _, r := range m.records {
+		slots[r.DeviceSlot] = r.DeviceSlot != ""
+	}
 	for _, r := range records {
-		if _, ok := m.records[r.IMEI]; ok {
+		if _, ok := m.records[r.IMEI]; ok || slots[r.DeviceSlot] {
 			dups = append(dups, r.IMEI)
 			continue
 		}

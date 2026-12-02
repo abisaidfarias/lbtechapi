@@ -61,4 +61,7 @@ type Device struct {
 	DualSim                string   `json:"dual_sim"`
 	SimType                string   `json:"sim_type"`
 	Esim                   bool     `json:"e_sim"`
-	SarValue               *float64 `json:"sar_value,omitempty" binding:"omitempty,sarValue"`}
+	SarValue               *float64 `json:"sar_value,omitempty" binding:"omitempty,sarValue"`
+	// SarReference: "1g" | "10g" | "" (clears). Not sent or null keeps it.
+	SarReference *string `json:"sar_reference,omitempty"`
+}

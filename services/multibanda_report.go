@@ -362,7 +362,8 @@ func (c *multibandaReportContext) lockedFMRadio() string {
 func buildReportPrefilled(multibanda *responses.MultibandaExpanded) responses.MultibandaReportPrefilled {
 	sar := ""
 	if multibanda.Device.SarValue > 0 {
-		sar = strconv.FormatFloat(multibanda.Device.SarValue, 'f', 2, 64) + " W/KG"
+		sar = strconv.FormatFloat(multibanda.Device.SarValue, 'f', 2, 64) + " W/KG" +
+			utils.SarReferenceSuffix(multibanda.Device.SarReference)
 	}
 
 	return responses.MultibandaReportPrefilled{
@@ -374,6 +375,7 @@ func buildReportPrefilled(multibanda *responses.MultibandaExpanded) responses.Mu
 		HardwareVersion: strings.TrimSpace(multibanda.HardwareVersion),
 		SoftwareVersion: strings.TrimSpace(multibanda.SoftwareVersion),
 		SARValue:        sar,
+		SarReference:    multibanda.Device.SarReference,
 		OperativeSystemType: functions.FormatMultibandaOsVersion(
 			multibanda.OsVersionView, multibanda.Device.PlatformOs, multibanda.OsVersion),
 		FMRadio: enums.ReportFMRadioFromDevice(multibanda.Device.CommunicationRadio),
@@ -400,7 +402,7 @@ func (s *multibandaReportService) buildPDFData(
 
 	data := functions.MultibandaReportPDFData{
 		ProcessTypeLabel:       enums.MultibandaTypeLabels[rc.multibanda.Type],
-		ReportDate:             functions.FormatShipmentControlEmailDate(now),
+		ReportDate:             functions.FormatMultibandaEmailInstant(now),
 		Manufacturer:           rc.prefilled.Manufacturer,
 		CommercialName:         rc.prefilled.CommercialName,
 		TechnicalModel:         rc.prefilled.TechnicalModel,
@@ -412,7 +414,7 @@ func (s *multibandaReportService) buildPDFData(
 		OperativeSystemType:    rc.prefilled.OperativeSystemType,
 		PreferredNetwork:       report.DeviceInfo.PreferredNetwork,
 		FMRadio:                report.DeviceInfo.FMRadio,
-		TestDate:               functions.FormatShipmentControlEmailDate(report.DeviceInfo.TestDate),
+		TestDate:               functions.FormatMultibandaEmailDate(report.DeviceInfo.TestDate),
 		IMEI:                   report.DeviceInfo.IMEI,
 		SerialNumber:           report.DeviceInfo.SerialNumber,
 		StampImage:             stampImage,

@@ -69,4 +69,7 @@ type Device struct {
 	DualSim                string             `bson:"dual_sim"`
 	SimType                string             `bson:"sim_type"`
 	Esim                   bool               `bson:"e_sim"`
-	SarValue               float64            `bson:"sar_value,omitempty"`}
+	SarValue               float64            `bson:"sar_value,omitempty"`
+	// SarReference ("1g" | "10g" | ""): nil on update keeps the stored value.
+	SarReference *string `bson:"sar_reference,omitempty"`
+}

@@ -25,6 +25,8 @@ type MultibandaResume struct {
 }
 
 type MultibandaNotify struct {
+	ID                      string
+	SarReference            string
 	Company                 string
 	CompanyName             string
 	Device                  string

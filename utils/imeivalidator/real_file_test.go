@@ -22,7 +22,7 @@ func TestRealOabiFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := Classify(rows, nil)
+	c := Classify(rows, nil, nil)
 	t.Logf("rows=%d new=%d invalid=%d duplicates=%d", len(rows), len(c.New), len(c.Invalid), len(c.Duplicates))
 	if len(c.Invalid) != 0 || len(c.Duplicates) != 0 || len(c.New) != len(rows) {
 		t.Fatalf("a file OABI accepted must be fully valid: invalid=%+v", c.Invalid)
@@ -39,7 +39,7 @@ func TestRealOabiFile(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if c2 := Classify(again, nil); len(c2.New) != len(rows) || len(c2.Invalid) != 0 {
+	if c2 := Classify(again, nil, nil); len(c2.New) != len(rows) || len(c2.Invalid) != 0 {
 		t.Fatalf("the rebuilt file must classify the same: %+v", c2.Invalid)
 	}
 }

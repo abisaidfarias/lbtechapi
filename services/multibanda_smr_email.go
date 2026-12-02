@@ -5,6 +5,7 @@ import (
 	"log"
 	"time"
 
+	"github.com/abisaidfarias/lbtechapi/repositories"
 	"github.com/abisaidfarias/lbtechapi/utils"
 	"github.com/abisaidfarias/lbtechapi/utils/functions"
 	"github.com/abisaidfarias/lbtechapi/utils/mapping"
@@ -12,9 +13,15 @@ import (
 	"go.mongodb.org/mongo-driver/bson/primitive"
 )
 
-// SmrPendingMainMessage opens the "SMR without testing pending validation"
-// email sent to every internal user.
-const SmrPendingMainMessage = "A new SMR without testing request needs validation of FM Radio and the stamp. Any internal user can validate it in the platform. Requested on"
+// Texts of the internal "validation required" email.
+const (
+	SmrPendingMainMessage = "A new SMR without testing request needs validation of FM Radio and the stamp. Any internal user can validate it in the platform. Requested on"
+	SmrPendingBanner      = "Action required: validate FM Radio and Stamp type against the last issued report"
+	SmrPendingProcessType = "SMR · No testing"
+	SmrPendingGreeting    = "LB Testers team"
+	SmrPendingActionLabel = "Validate in Platform"
+	SmrNoPreviousReport   = "No previous report"
+)
 
 // Injection points so tests can check recipients and content without SMTP or
 // a database.
@@ -22,31 +29,50 @@ var (
 	smrInternalRecipients = func(companyID primitive.ObjectID) ([]string, bool) {
 		return functions.GetEmails(true, companyID)
 	}
-	sendSmrEmail = func(to []string, subject string, data functions.MultibandaPhaseEmailData) error {
+	multibandaRecipients = func(companyID primitive.ObjectID, includeExternal bool) ([]string, bool) {
+		return functions.GetNotificationEmails(companyID, includeExternal)
+	}
+	sendMultibandaEmail = func(to []string, subject string, data functions.MultibandaPhaseEmailData) error {
 		return functions.SendMultibandaPhaseEmail(to, subject, data,
 			utils.TEMPLATE_MULTIBANDA_PHASE_PATH, utils.LBOneTrackLogoPNG)
 	}
 )
 
 // BuildSmrPendingEmail returns the subject and data of the pending email.
-func BuildSmrPendingEmail(m *responses.MultibandaExpanded) (string, functions.MultibandaPhaseEmailData) {
+// lastReport is the last generated report of the device (nil when none).
+func BuildSmrPendingEmail(
+	m *responses.MultibandaExpanded, lastReport *repositories.SmrSourceReport,
+) (string, functions.MultibandaPhaseEmailData) {
 	notify := mapping.MultibandaResponseToMultibandaNotify(*m)
 	data := functions.BuildMultibandaPhaseEmailData(&notify, m.Brand.Name, m.Device.TechnicalModel,
 		m.Device.CommercialModel, m.Device.PlatformOs, m.Device.SarValue, m.RequesterName,
 		SmrPendingMainMessage, false, "", utils.PHASE)
 	data.HeaderTitle = "SMR without testing · validation required"
-	data.ClientName = "LB Technology Team"
+	data.ClientName = SmrPendingGreeting
+	data.Banner = SmrPendingBanner
+	data.ProcessType = SmrPendingProcessType
+	data.UpdatedByLabel = "Requested By"
+	data.BaseReport = smrBaseReport(lastReport)
+	requestedAt := time.Now()
 	if m.CreatedDate != nil {
-		data.NotificationDate = functions.FormatMultibandaEmailDate(*m.CreatedDate)
-	} else {
-		data.NotificationDate = functions.FormatMultibandaEmailDate(time.Now())
+		requestedAt = *m.CreatedDate
 	}
+	data.NotificationDate = functions.FormatMultibandaEmailInstant(requestedAt)
 	functions.ApplySkippedTestingDates(&data)
 	data.ActionURL = functions.MultibandaRequestURL(m.ID.Hex())
-	data.ActionLabel = "Validate request"
-	subject := fmt.Sprintf("Subject: SMR without testing pending validation Multibanda %s %s",
+	data.ActionLabel = SmrPendingActionLabel
+	subject := fmt.Sprintf("Subject: SMR without testing - validation required · %s %s",
 		m.Brand.Name, m.Device.CommercialModel)
 	return subject, data
+}
+
+// smrBaseReport is "<approval type> · SW <sw> · issued dd/mm/yyyy".
+func smrBaseReport(r *repositories.SmrSourceReport) string {
+	if r == nil {
+		return SmrNoPreviousReport
+	}
+	return fmt.Sprintf("%s · SW %s · issued %s", functions.FormatMultibandaTypeLabel(r.Type),
+		r.SoftwareVersion, functions.FormatMultibandaEmailInstant(timeOrZero(r.ReportDate)))
 }
 
 // NotifySmrValidationPending emails every internal user that an SMR without
@@ -57,10 +83,17 @@ func (s *multibandaService) NotifySmrValidationPending(m *responses.MultibandaEx
 	}
 	to, empty := smrInternalRecipients(m.Company.ID)
 	if empty {
+		log.Printf("smr pending validation email (%s) skipped: no internal recipients", m.ID.Hex())
 		return
 	}
-	subject, data := BuildSmrPendingEmail(m)
-	if err := sendSmrEmail(to, subject, data); err != nil {
+	lastReport, lookupErr := s.multibandaRepository.LastGeneratedReportOfDevice(m.Device.ID, m.ID)
+	subject, data := BuildSmrPendingEmail(m, lastReport)
+	if lookupErr != nil {
+		// Send it anyway; the base report is unknown, not "none".
+		log.Printf("smr pending validation email (%s): last report: %v", m.ID.Hex(), lookupErr)
+		data.BaseReport = "—"
+	}
+	if err := sendMultibandaEmail(to, subject, data); err != nil {
 		log.Printf("smr pending validation email (%s): %v", m.ID.Hex(), err)
 	}
 }

@@ -64,4 +64,6 @@ type Device struct {
 	DualSim                string             `bson:"dual_sim" json:"dual_sim"`
 	SimType                string             `bson:"sim_type" json:"sim_type"`
 	Esim                   bool               `bson:"e_sim" json:"e_sim"`
-	SarValue               float64            `bson:"sar_value,omitempty" json:"sar_value,omitempty"`}
+	SarValue               float64            `bson:"sar_value,omitempty" json:"sar_value,omitempty"`
+	SarReference           string             `bson:"sar_reference" json:"sar_reference"`
+}

@@ -70,7 +70,7 @@ func TestClassifyRealLayoutDualAndSingle(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := Classify(rows, nil)
+	c := Classify(rows, nil, nil)
 	if len(c.New) != 5 || len(c.Invalid) != 0 {
 		t.Fatalf("new=%d invalid=%+v", len(c.New), c.Invalid)
 	}
@@ -91,7 +91,7 @@ func TestClassifyRowReasonsAndSnCount(t *testing.T) {
 		{Row: 8, IMEI: badLuhn(imei(8)), Serial: "E", Quantity: "1"}, // luhn
 		{Row: 9, IMEI: "123", Serial: "F", Quantity: "1"},            // format
 	}
-	c := Classify(rows, nil)
+	c := Classify(rows, nil, nil)
 	if len(c.New) != 2 {
 		t.Fatalf("new = %+v", c.New)
 	}
@@ -130,7 +130,7 @@ func TestClassifyMixedDevice(t *testing.T) {
 		imei(14): {Status: "registered"},
 		imei(15): {Status: "ready"},
 	}
-	c := Classify(rows, existing)
+	c := Classify(rows, existing, nil)
 	if len(c.New) != 0 {
 		t.Fatalf("nothing should be saved: %+v", c.New)
 	}
@@ -155,7 +155,7 @@ func TestClassifyDuplicateInFile(t *testing.T) {
 		{Row: 2, IMEI: imei(1), Serial: "A", Quantity: "1"},
 		{Row: 3, IMEI: imei(1), Serial: "A", Quantity: "1"},
 	}
-	c := Classify(rows, nil)
+	c := Classify(rows, nil, nil)
 	if len(c.New) != 1 || len(c.Invalid) != 0 {
 		t.Fatalf("new=%+v invalid=%+v", c.New, c.Invalid)
 	}
@@ -259,7 +259,7 @@ func TestTemplateIsAValidUpload(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := Classify(rows, nil)
+	c := Classify(rows, nil, nil)
 	if len(rows) != 3 || len(c.New) != 3 || len(c.Invalid) != 0 {
 		t.Fatalf("rows=%d new=%d invalid=%+v", len(rows), len(c.New), c.Invalid)
 	}
@@ -277,7 +277,7 @@ func TestClassify100kRows(t *testing.T) {
 			UploadRow{Row: len(rows) + 1, IMEI: imei(2 * i), Serial: serial, Quantity: "2"},
 			UploadRow{Row: len(rows) + 2, IMEI: imei(2*i + 1), Serial: serial, Quantity: "2"})
 	}
-	c := Classify(rows, nil)
+	c := Classify(rows, nil, nil)
 	if len(c.New) != 100000 || len(c.Invalid) != 0 || len(c.Duplicates) != 0 {
 		t.Fatalf("new=%d invalid=%d dup=%d", len(c.New), len(c.Invalid), len(c.Duplicates))
 	}

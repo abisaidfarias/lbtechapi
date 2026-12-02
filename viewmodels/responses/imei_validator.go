@@ -23,6 +23,8 @@ type ImeiBatchUploadSummary struct {
 	// DeviceIncomplete is the part of Invalid with reason device_incomplete:
 	// valid new IMEIs not saved because their device could not be saved whole.
 	DeviceIncomplete int `json:"device_incomplete"`
+	// SerialInUse is the part of Invalid with reason serial_in_use.
+	SerialInUse int `json:"serial_in_use"`
 }
 
 type ImeiAlreadyReady struct {
@@ -45,7 +47,7 @@ type ImeiDuplicatedInFile struct {
 }
 
 // ImeiInvalidRow is a row not saved. reason: format | luhn | serial |
-// quantity | sn_count | device_incomplete. detail explains sn_count and
+// quantity | sn_count | device_incomplete | serial_in_use. detail explains sn_count and
 // device_incomplete.
 type ImeiInvalidRow struct {
 	Row    int    `json:"row"`
@@ -53,6 +55,10 @@ type ImeiInvalidRow struct {
 	Serial string `json:"serial"`
 	Reason string `json:"reason"`
 	Detail string `json:"detail"`
+	// Only for serial_in_use ("" otherwise): the batch that already holds the
+	// S/N and the status (ready | registered) of its IMEIs.
+	BatchCode string `json:"batch_code"`
+	Status    string `json:"status"`
 }
 
 // ImeiBatchUploadResult is the POST /batches response. Batch is null when

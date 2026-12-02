@@ -8584,6 +8584,10 @@ const docTemplate = `{
                 "platform_version": {
                     "type": "string"
                 },
+                "sar_reference": {
+                    "description": "SarReference: \"1g\" | \"10g\" | \"\" (clears). Not sent or null keeps it.",
+                    "type": "string"
+                },
                 "sar_value": {
                     "type": "number"
                 },
@@ -10683,6 +10687,9 @@ const docTemplate = `{
                 "platform_version": {
                     "type": "string"
                 },
+                "sar_reference": {
+                    "type": "string"
+                },
                 "sar_value": {
                     "type": "number"
                 },
@@ -11093,6 +11100,10 @@ const docTemplate = `{
                 "new": {
                     "type": "integer"
                 },
+                "serial_in_use": {
+                    "description": "SerialInUse is the part of Invalid with reason serial_in_use.",
+                    "type": "integer"
+                },
                 "total_rows": {
                     "type": "integer"
                 }
@@ -11132,6 +11143,10 @@ const docTemplate = `{
         "responses.ImeiInvalidRow": {
             "type": "object",
             "properties": {
+                "batch_code": {
+                    "description": "Only for serial_in_use (\"\" otherwise): the batch that already holds the\nS/N and the status (ready | registered) of its IMEIs.",
+                    "type": "string"
+                },
                 "detail": {
                     "type": "string"
                 },
@@ -11142,6 +11157,9 @@ const docTemplate = `{
                     "type": "integer"
                 },
                 "serial": {
+                    "type": "string"
+                },
+                "status": {
                     "type": "string"
                 },
                 "value": {
@@ -11641,6 +11659,9 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "operative_system_type": {
+                    "type": "string"
+                },
+                "sar_reference": {
                     "type": "string"
                 },
                 "sar_value": {
@@ -12494,6 +12515,9 @@ const docTemplate = `{
         "responses.SmrLastReport": {
             "type": "object",
             "properties": {
+                "fm_radio": {
+                    "type": "boolean"
+                },
                 "id": {
                     "type": "string"
                 },
@@ -12503,10 +12527,47 @@ const docTemplate = `{
                 "report_date": {
                     "type": "string"
                 },
+                "report_url": {
+                    "type": "string"
+                },
+                "software_version": {
+                    "description": "SoftwareVersion is the one of the request the report belongs to.",
+                    "type": "string"
+                },
                 "stamp_code": {
                     "type": "string"
                 },
                 "type": {
+                    "type": "string"
+                }
+            }
+        },
+        "responses.SmrRequestInfo": {
+            "type": "object",
+            "properties": {
+                "hardware_version": {
+                    "type": "string"
+                },
+                "os_version": {
+                    "type": "string"
+                },
+                "platform_os": {
+                    "type": "string"
+                },
+                "requested_at": {
+                    "type": "string"
+                },
+                "requester_name": {
+                    "type": "string"
+                },
+                "sar_reference": {
+                    "description": "1g | 10g | \"\"",
+                    "type": "string"
+                },
+                "sar_value": {
+                    "type": "number"
+                },
+                "software_version": {
                     "type": "string"
                 }
             }
@@ -12524,7 +12585,7 @@ const docTemplate = `{
                     "type": "string"
                 },
                 "fm_radio": {
-                    "description": "FMRadio is the device's communication_radio (null when not set).",
+                    "description": "FMRadio comes from the reference (null when unknown).",
                     "type": "boolean"
                 },
                 "last_report": {
@@ -12536,8 +12597,11 @@ const docTemplate = `{
                         "$ref": "#/definitions/responses.SmrValidationLogEntry"
                     }
                 },
+                "request": {
+                    "$ref": "#/definitions/responses.SmrRequestInfo"
+                },
                 "stamp_code": {
-                    "description": "StampCode comes from last_report (\"\" when there is none).",
+                    "description": "StampCode comes from the reference (\"\" when unknown).",
                     "type": "string"
                 },
                 "stamps": {
@@ -12548,6 +12612,13 @@ const docTemplate = `{
                 },
                 "status": {
                     "description": "pending | approved | rejected",
+                    "type": "string"
+                },
+                "values_date": {
+                    "type": "string"
+                },
+                "values_source": {
+                    "description": "ValuesSource says where fm_radio and stamp_code come from: report |\nsmr_approval | none. ValuesDate is the timestamp of that reference.",
                     "type": "string"
                 }
             }
@@ -12573,6 +12644,10 @@ const docTemplate = `{
                 },
                 "fm_radio_original": {
                     "type": "boolean"
+                },
+                "source_multibanda_id": {
+                    "description": "SourceMultibandaID is the request the reference came from.",
+                    "type": "string"
                 },
                 "source_report_id": {
                     "type": "string"

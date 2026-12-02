@@ -6,20 +6,33 @@ import (
 	"time"
 
 	"github.com/abisaidfarias/lbtechapi/models"
+	"github.com/abisaidfarias/lbtechapi/utils/enums"
 	"go.mongodb.org/mongo-driver/bson"
 	"go.mongodb.org/mongo-driver/bson/primitive"
 	"go.mongodb.org/mongo-driver/mongo"
+	"go.mongodb.org/mongo-driver/mongo/options"
 )
 
-// SmrSourceReport is the last generated report of another request whose
-// device has the same technical model: the reference an SMR without testing
-// is validated against.
+// SmrSourceReport is a generated report with the request it belongs to.
+// ReportDate (first issue) is the timestamp used to compare references;
+// generated_at moves on every regeneration and is only its fallback.
 type SmrSourceReport struct {
-	ReportID     primitive.ObjectID `bson:"report_id"`
-	MultibandaID primitive.ObjectID `bson:"multibanda_id"`
-	Type         string             `bson:"type"`
-	ReportDate   *time.Time         `bson:"report_date"`
-	StampCode    string             `bson:"stamp_code"`
+	ReportID        primitive.ObjectID `bson:"report_id"`
+	MultibandaID    primitive.ObjectID `bson:"multibanda_id"`
+	Type            string             `bson:"type"`
+	SoftwareVersion string             `bson:"software_version"`
+	ReportURL       string             `bson:"report_url"`
+	ReportDate      *time.Time         `bson:"report_date"`
+	FMRadio         string             `bson:"fm_radio"`
+	StampCode       string             `bson:"stamp_code"`
+}
+
+// SmrSourceApproval is an approved SMR without testing with its final values.
+type SmrSourceApproval struct {
+	MultibandaID primitive.ObjectID
+	DecidedAt    time.Time
+	FMRadio      *bool
+	StampCode    string
 }
 
 // ApplySmrDecision atomically sets the decision fields and appends the audit
@@ -49,37 +62,54 @@ func (r *multibandaRepository) SetSmrValidation(id primitive.ObjectID, v *models
 	return err
 }
 
-// LastGeneratedReportForTechnicalModel finds the most recent generated report
-// (by the request's report_date, then the report's generated_at) among
-// requests of any type whose device has technicalModel, excluding one
-// request.
-func (r *multibandaRepository) LastGeneratedReportForTechnicalModel(
-	technicalModel string, exclude primitive.ObjectID,
+// LastGeneratedReportOfDevice finds the most recent generated report among the
+// requests (of any type) of that same device, excluding one request.
+func (r *multibandaRepository) LastGeneratedReportOfDevice(
+	device, exclude primitive.ObjectID,
 ) (*SmrSourceReport, error) {
-	if technicalModel == "" {
+	if device.IsZero() {
 		return nil, nil
 	}
-	pipeline := mongo.Pipeline{
-		{{Key: "$match", Value: bson.M{"status": "generated", "multibanda": bson.M{"$ne": exclude}}}},
+	return findSourceReport(lastReportOfDevicePipeline(device, exclude))
+}
+
+// GeneratedReportOf returns the generated report of a request, or nil.
+func (r *multibandaRepository) GeneratedReportOf(multibanda primitive.ObjectID) (*SmrSourceReport, error) {
+	return findSourceReport(sourceReportPipeline(
+		bson.M{"status": enums.MultibandaReportStatusGenerated, "multibanda": multibanda}, bson.M{}))
+}
+
+func lastReportOfDevicePipeline(device, exclude primitive.ObjectID) mongo.Pipeline {
+	return sourceReportPipeline(
+		bson.M{"status": enums.MultibandaReportStatusGenerated, "multibanda": bson.M{"$ne": exclude}},
+		bson.M{"mb.device": device},
+	)
+}
+
+func sourceReportPipeline(reportMatch, requestMatch bson.M) mongo.Pipeline {
+	return mongo.Pipeline{
+		{{Key: "$match", Value: reportMatch}},
 		{{Key: "$lookup", Value: bson.M{
 			"from": "multibandas", "localField": "multibanda", "foreignField": "_id", "as": "mb",
 		}}},
 		{{Key: "$unwind", Value: "$mb"}},
-		{{Key: "$lookup", Value: bson.M{
-			"from": "devices", "localField": "mb.device", "foreignField": "_id", "as": "dev",
-		}}},
-		{{Key: "$unwind", Value: "$dev"}},
-		{{Key: "$match", Value: bson.M{"dev.technical_model": technicalModel}}},
+		{{Key: "$match", Value: requestMatch}},
 		{{Key: "$project", Value: bson.M{
-			"report_id":     "$_id",
-			"multibanda_id": "$mb._id",
-			"type":          "$mb.type",
-			"report_date":   bson.M{"$ifNull": bson.A{"$mb.report_date", "$generated_at"}},
-			"stamp_code":    bson.M{"$ifNull": bson.A{"$device_info.stamp_code", ""}},
+			"report_id":        "$_id",
+			"multibanda_id":    "$mb._id",
+			"type":             "$mb.type",
+			"software_version": bson.M{"$ifNull": bson.A{"$mb.software_version", ""}},
+			"report_url":       bson.M{"$ifNull": bson.A{"$report_url", ""}},
+			"report_date":      bson.M{"$ifNull": bson.A{"$mb.report_date", "$generated_at"}},
+			"fm_radio":         bson.M{"$ifNull": bson.A{"$device_info.fm_radio", ""}},
+			"stamp_code":       bson.M{"$ifNull": bson.A{"$device_info.stamp_code", ""}},
 		}}},
 		{{Key: "$sort", Value: bson.D{{Key: "report_date", Value: -1}, {Key: "report_id", Value: -1}}}},
 		{{Key: "$limit", Value: 1}},
 	}
+}
+
+func findSourceReport(pipeline mongo.Pipeline) (*SmrSourceReport, error) {
 	cur, err := multibandaReportCollection.Aggregate(context.TODO(), pipeline)
 	if err != nil {
 		return nil, err
@@ -92,6 +122,56 @@ func (r *multibandaRepository) LastGeneratedReportForTechnicalModel(
 		return nil, nil
 	}
 	return &rows[0], nil
+}
+
+// LastSmrApprovalOfDevice finds the last approved SMR without testing of that
+// same device, excluding one request.
+func (r *multibandaRepository) LastSmrApprovalOfDevice(
+	device, exclude primitive.ObjectID,
+) (*SmrSourceApproval, error) {
+	if device.IsZero() {
+		return nil, nil
+	}
+	return findSmrApproval(bson.M{"device": device, "_id": bson.M{"$ne": exclude}})
+}
+
+// SmrApprovalOf returns the approval of a request, or nil.
+func (r *multibandaRepository) SmrApprovalOf(multibanda primitive.ObjectID) (*SmrSourceApproval, error) {
+	return findSmrApproval(bson.M{"_id": multibanda})
+}
+
+func findSmrApproval(filter bson.M) (*SmrSourceApproval, error) {
+	filter["smr_validation.status"] = models.SmrValidationApproved
+	var doc struct {
+		ID         primitive.ObjectID   `bson:"_id"`
+		Validation models.SmrValidation `bson:"smr_validation"`
+	}
+	err := multibandaCollection.FindOne(context.TODO(), filter, options.FindOne().
+		SetSort(bson.D{{Key: "smr_validation.decided_at", Value: -1}, {Key: "_id", Value: -1}}).
+		SetProjection(bson.M{"smr_validation": 1})).Decode(&doc)
+	if errors.Is(err, mongo.ErrNoDocuments) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, err
+	}
+	return approvalFromValidation(doc.ID, doc.Validation), nil
+}
+
+// approvalFromValidation reads the final values of the last approve entry.
+func approvalFromValidation(id primitive.ObjectID, v models.SmrValidation) *SmrSourceApproval {
+	for i := len(v.Log) - 1; i >= 0; i-- {
+		e := v.Log[i]
+		if e.Action != "approve" {
+			continue
+		}
+		out := &SmrSourceApproval{MultibandaID: id, DecidedAt: e.At, FMRadio: e.FMRadioFinal, StampCode: e.StampFinal}
+		if v.DecidedAt != nil {
+			out.DecidedAt = *v.DecidedAt
+		}
+		return out
+	}
+	return nil
 }
 
 // SetCommunicationRadio updates only the device's FM Radio flag.

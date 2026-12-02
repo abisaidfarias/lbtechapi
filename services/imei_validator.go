@@ -103,7 +103,11 @@ func (s *imeiValidatorService) UploadBatch(userID, fileName string, file io.Read
 	for imei, rec := range stored {
 		existing[imei] = imeivalidator.Existing{Status: rec.Status}
 	}
-	c := imeivalidator.Classify(rows, existing)
+	serials, err := s.existingSerials(imeivalidator.Serials(rows))
+	if err != nil {
+		return nil, err
+	}
+	c := imeivalidator.Classify(rows, existing, serials)
 
 	result := &responses.ImeiBatchUploadResult{
 		AlreadyReady:      []responses.ImeiAlreadyReady{},
@@ -132,13 +136,17 @@ func (s *imeiValidatorService) UploadBatch(userID, fileName string, file io.Read
 	for _, d := range c.Duplicates {
 		result.DuplicatedInFile = append(result.DuplicatedInFile, responses.ImeiDuplicatedInFile{IMEI: d.IMEI, Rows: d.Rows})
 	}
-	deviceIncomplete := 0
+	deviceIncomplete, serialInUse := 0, 0
 	for _, inv := range c.Invalid {
 		if inv.Reason == imeivalidator.ReasonDeviceIncomplete {
 			deviceIncomplete++
 		}
+		if inv.Reason == imeivalidator.ReasonSerialInUse {
+			serialInUse++
+		}
 		result.Invalid = append(result.Invalid, responses.ImeiInvalidRow{
 			Row: inv.Row, Value: inv.Value, Serial: inv.Serial, Reason: inv.Reason, Detail: inv.Detail,
+			BatchCode: inv.BatchCode, Status: inv.Status,
 		})
 	}
 
@@ -158,14 +166,41 @@ func (s *imeiValidatorService) UploadBatch(userID, fileName string, file io.Read
 		DuplicatedInFile:  duplicateRows,
 		Invalid:           len(result.Invalid),
 		DeviceIncomplete:  deviceIncomplete,
+		SerialInUse:       serialInUse,
 	}
 	return result, nil
 }
 
-// reportRacedDevices handles IMEIs saved by a concurrent upload between the
-// lookup and the insert. They are reported as already saved, and the other
-// IMEIs of their devices, already inserted in this batch, were removed by
-// createBatch and are reported as device_incomplete.
+// existingSerials looks up the S/N already stored, keyed by SerialKey.
+func (s *imeiValidatorService) existingSerials(serials []string) (map[string]imeivalidator.ExistingSerial, error) {
+	found, err := s.repo.FindExistingSerials(serials)
+	if err != nil {
+		return nil, err
+	}
+	seen := map[primitive.ObjectID]bool{}
+	ids := []primitive.ObjectID{}
+	for _, rec := range found {
+		if !seen[rec.BatchID] {
+			seen[rec.BatchID] = true
+			ids = append(ids, rec.BatchID)
+		}
+	}
+	batches, err := s.repo.GetBatchesByIDs(ids)
+	if err != nil {
+		return nil, err
+	}
+	out := make(map[string]imeivalidator.ExistingSerial, len(found))
+	for key, rec := range found {
+		out[key] = imeivalidator.ExistingSerial{BatchCode: batches[rec.BatchID].Code, Status: rec.Status}
+	}
+	return out, nil
+}
+
+// reportRacedDevices handles devices that lost an IMEI or their S/N to a
+// concurrent upload between the lookup and the insert. IMEIs saved by the other
+// upload are reported as already saved; the remaining IMEIs of those devices
+// (removed from this batch by createBatch) are reported as serial_in_use when
+// the other upload holds the S/N, device_incomplete otherwise.
 func (s *imeiValidatorService) reportRacedDevices(
 	c *imeivalidator.Classification, raced []string, stored map[string]models.ImeiRecord,
 ) error {
@@ -183,21 +218,35 @@ func (s *imeiValidatorService) reportRacedDevices(
 			c.AlreadyReady = append(c.AlreadyReady, imei)
 		}
 	}
+	lost := map[string]bool{}
+	for _, imei := range raced {
+		lost[imei] = true
+	}
 	brokenSerials := map[string]bool{}
+	brokenList := []string{}
 	for _, r := range c.New {
-		if isRaced[r.IMEI] {
+		if lost[r.IMEI] && !brokenSerials[r.Serial] {
 			brokenSerials[r.Serial] = true
+			brokenList = append(brokenList, r.Serial)
 		}
+	}
+	inUse, err := s.existingSerials(brokenList)
+	if err != nil {
+		return err
 	}
 	kept := c.New[:0]
 	for _, r := range c.New {
 		switch {
 		case isRaced[r.IMEI]:
 		case brokenSerials[r.Serial]:
-			c.Invalid = append(c.Invalid, imeivalidator.InvalidRow{
+			inv := imeivalidator.InvalidRow{
 				Row: r.Row, Value: r.IMEI, Serial: r.Serial, Reason: imeivalidator.ReasonDeviceIncomplete,
 				Detail: "S/N " + r.Serial + ": not saved because another IMEI of this device was saved by another upload at the same time",
-			})
+			}
+			if e, ok := inUse[imeivalidator.SerialKey(r.Serial)]; ok {
+				inv.SerialInUse(e)
+			}
+			c.Invalid = append(c.Invalid, inv)
 		default:
 			kept = append(kept, r)
 		}
@@ -231,7 +280,10 @@ func (s *imeiValidatorService) createBatch(
 	}
 
 	records := make([]models.ImeiRecord, len(rows))
+	slots := map[string]int{}
 	for i, r := range rows {
+		key := imeivalidator.SerialKey(r.Serial)
+		slots[key]++
 		records[i] = models.ImeiRecord{
 			IMEI:      r.IMEI,
 			BatchID:   batch.ID,
@@ -239,6 +291,8 @@ func (s *imeiValidatorService) createBatch(
 			Serial:    r.Serial,
 			ImeiCount: r.ImeiCount,
 			CreatedAt: now,
+			// Same slots for the same S/N in any upload: see DeviceSlot.
+			DeviceSlot: fmt.Sprintf("%s#%d", key, slots[key]),
 		}
 	}
 	inserted, raced, err := s.repo.InsertRecords(records)

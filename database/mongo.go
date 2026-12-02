@@ -170,6 +170,11 @@ func initDB() *mongo.Database {
 	database.Collection("imei_records").Indexes().CreateMany(context.Background(), []mongo.IndexModel{
 		{Keys: bson.M{"imei": 1}, Options: options.Index().SetUnique(true).SetName("uniq_imei_records_imei")},
 		{Keys: primitive.D{{Key: "batch_id", Value: 1}, {Key: "_id", Value: 1}}, Options: options.Index().SetName("imei_records_batch")},
+		{Keys: bson.M{"serial": 1}, Options: options.Index().SetName("imei_records_serial_ci").
+			SetCollation(&options.Collation{Locale: "en", Strength: 2})},
+		// Partial: records saved before device_slot existed are not indexed.
+		{Keys: bson.M{"device_slot": 1}, Options: options.Index().SetUnique(true).SetName("uniq_imei_records_device_slot").
+			SetPartialFilterExpression(bson.M{"device_slot": bson.M{"$exists": true}})},
 	})
 	// Device catalogs: a value is unique per category (case-insensitive key).
 	database.Collection("device_catalog_values").Indexes().CreateMany(context.Background(), []mongo.IndexModel{

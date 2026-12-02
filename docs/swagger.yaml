@@ -315,6 +315,10 @@ definitions:
         type: string
       platform_version:
         type: string
+      sar_reference:
+        description: 'SarReference: "1g" | "10g" | "" (clears). Not sent or null keeps
+          it.'
+        type: string
       sar_value:
         type: number
       sensor_accelerometer:
@@ -1730,6 +1734,8 @@ definitions:
         type: string
       platform_version:
         type: string
+      sar_reference:
+        type: string
       sar_value:
         type: number
       sensor_accelerometer:
@@ -2002,6 +2008,9 @@ definitions:
         type: integer
       new:
         type: integer
+      serial_in_use:
+        description: SerialInUse is the part of Invalid with reason serial_in_use.
+        type: integer
       total_rows:
         type: integer
     type: object
@@ -2027,6 +2036,11 @@ definitions:
     type: object
   responses.ImeiInvalidRow:
     properties:
+      batch_code:
+        description: |-
+          Only for serial_in_use ("" otherwise): the batch that already holds the
+          S/N and the status (ready | registered) of its IMEIs.
+        type: string
       detail:
         type: string
       reason:
@@ -2034,6 +2048,8 @@ definitions:
       row:
         type: integer
       serial:
+        type: string
+      status:
         type: string
       value:
         type: string
@@ -2373,6 +2389,8 @@ definitions:
       manufacturer:
         type: string
       operative_system_type:
+        type: string
+      sar_reference:
         type: string
       sar_value:
         type: string
@@ -2936,15 +2954,43 @@ definitions:
     type: object
   responses.SmrLastReport:
     properties:
+      fm_radio:
+        type: boolean
       id:
         type: string
       multibanda_id:
         type: string
       report_date:
         type: string
+      report_url:
+        type: string
+      software_version:
+        description: SoftwareVersion is the one of the request the report belongs
+          to.
+        type: string
       stamp_code:
         type: string
       type:
+        type: string
+    type: object
+  responses.SmrRequestInfo:
+    properties:
+      hardware_version:
+        type: string
+      os_version:
+        type: string
+      platform_os:
+        type: string
+      requested_at:
+        type: string
+      requester_name:
+        type: string
+      sar_reference:
+        description: 1g | 10g | ""
+        type: string
+      sar_value:
+        type: number
+      software_version:
         type: string
     type: object
   responses.SmrValidation:
@@ -2956,7 +3002,7 @@ definitions:
       decided_by_name:
         type: string
       fm_radio:
-        description: FMRadio is the device's communication_radio (null when not set).
+        description: FMRadio comes from the reference (null when unknown).
         type: boolean
       last_report:
         $ref: '#/definitions/responses.SmrLastReport'
@@ -2964,8 +3010,10 @@ definitions:
         items:
           $ref: '#/definitions/responses.SmrValidationLogEntry'
         type: array
+      request:
+        $ref: '#/definitions/responses.SmrRequestInfo'
       stamp_code:
-        description: StampCode comes from last_report ("" when there is none).
+        description: StampCode comes from the reference ("" when unknown).
         type: string
       stamps:
         items:
@@ -2973,6 +3021,13 @@ definitions:
         type: array
       status:
         description: pending | approved | rejected
+        type: string
+      values_date:
+        type: string
+      values_source:
+        description: |-
+          ValuesSource says where fm_radio and stamp_code come from: report |
+          smr_approval | none. ValuesDate is the timestamp of that reference.
         type: string
     type: object
   responses.SmrValidationLogEntry:
@@ -2990,6 +3045,9 @@ definitions:
         type: boolean
       fm_radio_original:
         type: boolean
+      source_multibanda_id:
+        description: SourceMultibandaID is the request the reference came from.
+        type: string
       source_report_id:
         type: string
       stamp_final:

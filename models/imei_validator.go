@@ -32,6 +32,10 @@ type ImeiRecord struct {
 	ID           primitive.ObjectID `bson:"_id,omitempty"`
 	IMEI         string             `bson:"imei"`
 	BatchID      primitive.ObjectID `bson:"batch_id"`
+	// DeviceSlot ("<S/N key>#<n>", unique when present) makes two concurrent
+	// uploads of the same new S/N collide like a repeated IMEI does. Records
+	// saved before this field do not have it.
+	DeviceSlot string `bson:"device_slot,omitempty"`
 	Status       string             `bson:"status"`
 	Serial       string             `bson:"serial"`
 	// ImeiCount is the declared number of IMEIs of the device (S/N): 1 single

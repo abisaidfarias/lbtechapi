@@ -10,6 +10,7 @@ import (
 	"io"
 	"log"
 	"math/rand"
+	"mime"
 	"mime/multipart"
 	"net/smtp"
 	"net/textproto"
@@ -275,7 +276,8 @@ func sendBrandedHTMLEmail(toList []string, subject string, html []byte, logoPNG 
 	var msg bytes.Buffer
 	msg.WriteString("From: " + from + "\r\n")
 	msg.WriteString("To: " + strings.Join(toList, ", ") + "\r\n")
-	msg.WriteString("Subject: " + subjectValue + "\r\n")
+	// Non-ASCII subjects are RFC 2047 encoded; ASCII ones stay as they are.
+	msg.WriteString("Subject: " + mime.QEncoding.Encode("utf-8", subjectValue) + "\r\n")
 	if u := strings.TrimSpace(documentURL); u != "" {
 		msg.WriteString("X-LB-Document-URL: " + u + "\r\n")
 	}
@@ -385,6 +387,11 @@ type MultibandaPhaseEmailData struct {
 	TestReportURL           string
 	MultibandCertificateURL string
 	ReflashURL              string
+	// Banner is a highlighted call to action; BaseReport and UpdatedByLabel
+	// ("Updated By" when empty) adapt the summary to the SMR emails.
+	Banner         string
+	BaseReport     string
+	UpdatedByLabel string
 	// ActionURL/ActionLabel add a button to the request (SMR validation).
 	ActionURL   string
 	ActionLabel string

@@ -93,6 +93,7 @@ type MultibandaReportPrefilled struct {
 	HardwareVersion     string `json:"hardware_version"`
 	SoftwareVersion     string `json:"software_version"`
 	SARValue            string `json:"sar_value"`
+	SarReference        string `json:"sar_reference"`
 	OperativeSystemType string `json:"operative_system_type"`
 	// FMRadio comes from device.communication_radio: "Supported",
 	// "Not Supported", or "" when the device does not declare it.

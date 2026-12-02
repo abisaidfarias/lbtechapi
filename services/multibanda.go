@@ -82,8 +82,13 @@ func (s *multibandaService) Create(multibandaRequest *request.Multibanda, userID
 		return "", utils.NewValidationError("company not found")
 	}
 
-	if _, err := s.deviceRepository.GetById(multibandaRequest.Device); err != nil {
+	device, err := s.deviceRepository.GetById(multibandaRequest.Device)
+	if err != nil {
 		return "", utils.NewValidationError("device not found")
+	}
+	// Only on create: requests that already exist keep working.
+	if device.SarReference == "" {
+		return "", utils.NewValidationError(utils.SarReferenceErrNotSet)
 	}
 
 	if _, err := s.brandRepository.GetById(multibandaRequest.Brand); err != nil {
@@ -581,7 +586,7 @@ func (s *multibandaService) notify(
 
 	userName := fmt.Sprintf("%s %s", user.Name, user.LastName)
 	includeExternal := functions.MultibandaNotifiesExternalRecipients(key, multibanda.CurrentPhase)
-	toList, isEmpty := functions.GetNotificationEmails(companyID, includeExternal)
+	toList, isEmpty := multibandaRecipients(companyID, includeExternal)
 	if isEmpty {
 		log.Printf("multibanda notification (%s) skipped: no recipients configured for company %s "+
 			"(Notifications; include_company_contacts=%v)", key, companyID.Hex(), includeExternal)
@@ -630,6 +635,9 @@ func (s *multibandaService) notify(
 	case utils.REPORT:
 		subject = fmt.Sprintf("Subject: Test Report Available Multibanda %s %s",
 			brand.Name, device.CommercialModel)
+		if reportDetails != nil && reportDetails.WithoutTesting {
+			subject = fmt.Sprintf("%s %s %s", functions.SmrWithoutTestingSubject, brand.Name, device.CommercialModel)
+		}
 		mainMessage = utils.MULTIBANDA_REPORT_MAIN_MESSAGE
 	default:
 		return
@@ -652,13 +660,14 @@ func (s *multibandaService) notify(
 		functions.ApplyMultibandaReportEmailDetails(&emailData, *reportDetails)
 	}
 
-	if err := functions.SendMultibandaPhaseEmail(
-		toList,
-		subject,
-		emailData,
-		utils.TEMPLATE_MULTIBANDA_PHASE_PATH,
-		utils.LBOneTrackLogoPNG,
-	); err != nil {
+	if key == utils.PHASE && multibanda.CurrentPhase == enums.HomologationPhase_value["UNDER_EVALUATION"] {
+		multibandaID, _ := primitive.ObjectIDFromHex(multibanda.ID)
+		deviceID, _ := primitive.ObjectIDFromHex(multibanda.Device)
+		functions.ApplyMultibandaReportEmailDetails(&emailData,
+			underEvaluationDetails(s.multibandaRepository, multibandaID, deviceID))
+	}
+
+	if err := sendMultibandaEmail(toList, subject, emailData); err != nil {
 		log.Printf("multibanda notification email (%s): %v", key, err)
 	}
 }

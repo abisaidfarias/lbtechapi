@@ -21,9 +21,13 @@ import (
 // ---- stubs ----
 
 type smrRepoStub struct {
-	m       *responses.MultibandaExpanded
-	source  *repositories.SmrSourceReport
-	lastSet primitive.M
+	m                         *responses.MultibandaExpanded
+	source                    *repositories.SmrSourceReport
+	approval                  *repositories.SmrSourceApproval
+	ownReport                 *repositories.SmrSourceReport
+	ownApproval               *repositories.SmrSourceApproval
+	askedDevice, askedExclude primitive.ObjectID
+	lastSet                   primitive.M
 }
 
 func (s *smrRepoStub) GetByIdExpanded(primitive.ObjectID) (*responses.MultibandaExpanded, error) {
@@ -54,8 +58,21 @@ func (s *smrRepoStub) ApplySmrDecision(_ primitive.ObjectID, set primitive.M, e 
 	return true, nil
 }
 
-func (s *smrRepoStub) LastGeneratedReportForTechnicalModel(string, primitive.ObjectID) (*repositories.SmrSourceReport, error) {
+func (s *smrRepoStub) LastGeneratedReportOfDevice(device, exclude primitive.ObjectID) (*repositories.SmrSourceReport, error) {
+	s.askedDevice, s.askedExclude = device, exclude
 	return s.source, nil
+}
+
+func (s *smrRepoStub) LastSmrApprovalOfDevice(_, _ primitive.ObjectID) (*repositories.SmrSourceApproval, error) {
+	return s.approval, nil
+}
+
+func (s *smrRepoStub) GeneratedReportOf(primitive.ObjectID) (*repositories.SmrSourceReport, error) {
+	return s.ownReport, nil
+}
+
+func (s *smrRepoStub) SmrApprovalOf(primitive.ObjectID) (*repositories.SmrSourceApproval, error) {
+	return s.ownApproval, nil
 }
 
 type smrDeviceStub struct{ set []bool }
@@ -112,6 +129,7 @@ func newSmrFixture(t *testing.T, deviceFM *bool, sourceStamp string) *smrFixture
 		repo.source = &repositories.SmrSourceReport{
 			ReportID: primitive.NewObjectID(), MultibandaID: primitive.NewObjectID(),
 			Type: "initial", ReportDate: &date, StampCode: sourceStamp,
+			FMRadio: enums.ReportFMRadioFromDevice(deviceFM), SoftwareVersion: "SW1", ReportURL: "https://x/r.pdf",
 		}
 	}
 	f := &smrFixture{repo: repo, devices: &smrDeviceStub{}, notifier: &smrNotifierStub{}, id: m.ID.Hex()}
@@ -285,27 +303,28 @@ func TestSmrPendingEmailGoesToInternalUsers(t *testing.T) {
 	var gotTo []string
 	var gotSubject string
 	var gotData functions.MultibandaPhaseEmailData
-	origRecipients, origSend := smrInternalRecipients, sendSmrEmail
-	defer func() { smrInternalRecipients, sendSmrEmail = origRecipients, origSend }()
+	origRecipients, origSend := smrInternalRecipients, sendMultibandaEmail
+	defer func() { smrInternalRecipients, sendMultibandaEmail = origRecipients, origSend }()
 	smrInternalRecipients = func(primitive.ObjectID) ([]string, bool) {
 		return []string{"ana@lb.test", "camilo@lb.test"}, false
 	}
-	sendSmrEmail = func(to []string, subject string, data functions.MultibandaPhaseEmailData) error {
+	sendMultibandaEmail = func(to []string, subject string, data functions.MultibandaPhaseEmailData) error {
 		gotTo, gotSubject, gotData = to, subject, data
 		return nil
 	}
 
 	m := &responses.MultibandaExpanded{ID: primitive.NewObjectID(), Brand: responses.Brand{Name: "VIVO"},
 		Device: responses.Device{CommercialModel: "Y29"}}
-	(&multibandaService{}).NotifySmrValidationPending(m)
+	svc := &multibandaService{multibandaRepository: emailRepoStub{smrRepoStub: &smrRepoStub{}}}
+	svc.NotifySmrValidationPending(m)
 
-	if len(gotTo) != 2 || !strings.Contains(gotSubject, "SMR without testing pending validation") ||
+	if len(gotTo) != 2 || !strings.Contains(gotSubject, "SMR without testing - validation required") ||
 		!strings.HasSuffix(gotData.ActionURL, "/multibanda?validate="+m.ID.Hex()) || gotData.TestStartDate != "N/A" ||
 		gotData.SampleStartDate != "N/A" {
 		t.Fatalf("to=%v subject=%q data=%+v", gotTo, gotSubject, gotData)
 	}
 	html, err := functions.RenderMultibandaPhaseEmailHTML(gotData, templatePathForServices(t))
-	if err != nil || !strings.Contains(string(html), "Validate request") {
+	if err != nil || !strings.Contains(string(html), "Validate in Platform") {
 		t.Fatalf("render: %v", err)
 	}
 }

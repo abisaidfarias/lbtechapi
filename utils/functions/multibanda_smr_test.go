@@ -177,8 +177,8 @@ func TestReportEmailWithoutTestingIntro(t *testing.T) {
 	}
 	body := string(html)
 	for _, want := range []string{
-		"The following SMR without testing was validated on " + date + ".",
-		"so there is no test report", ">Not Supported<", "N/A",
+		"The SMR request was validated on " + date + " (no testing required)",
+		"Multibanda SMR without Testing Notification", "Validated By", "View in Platform", ">Not Supported<", "N/A",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("missing %q", want)

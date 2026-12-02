@@ -21,6 +21,9 @@ const (
 	// cannot be saved whole, because another of its IMEIs is invalid or
 	// already stored. OABI needs every IMEI of a S/N in the same file.
 	ReasonDeviceIncomplete = "device_incomplete"
+	// ReasonSerialInUse: a valid, not yet stored IMEI whose S/N already belongs
+	// to a stored device. The whole device is rejected.
+	ReasonSerialInUse = "serial_in_use"
 )
 
 // MaxImeisPerSerial bounds the declared quantity (OABI: up to 4 IMEIs per
@@ -32,6 +35,35 @@ type Existing struct {
 	Status string // ready | registered
 }
 
+// ExistingSerial is the batch that already holds an uploaded S/N.
+type ExistingSerial struct {
+	BatchCode string
+	Status    string // ready | registered
+}
+
+// SerialKey is how S/N are compared: trimmed and case-insensitive.
+func SerialKey(serial string) string {
+	return strings.ToUpper(strings.TrimSpace(serial))
+}
+
+// Serials returns the distinct S/N of the upload (first spelling of each).
+func Serials(rows []UploadRow) []string {
+	seen := make(map[string]struct{}, len(rows))
+	out := make([]string, 0, len(rows))
+	for _, r := range rows {
+		key := SerialKey(r.Serial)
+		if key == "" {
+			continue
+		}
+		if _, ok := seen[key]; ok {
+			continue
+		}
+		seen[key] = struct{}{}
+		out = append(out, strings.TrimSpace(r.Serial))
+	}
+	return out
+}
+
 // InvalidRow is a row that will not be saved, with the reason.
 type InvalidRow struct {
 	Row    int
@@ -39,6 +71,16 @@ type InvalidRow struct {
 	Serial string
 	Reason string
 	Detail string
+	// Only for serial_in_use: where the S/N already is.
+	BatchCode string
+	Status    string
+}
+
+// SerialInUse turns the row into a serial_in_use rejection.
+func (r *InvalidRow) SerialInUse(e ExistingSerial) {
+	r.Reason = ReasonSerialInUse
+	r.Detail = "S/N " + r.Serial + " is already used by another device in batch " + e.BatchCode
+	r.BatchCode, r.Status = e.BatchCode, e.Status
 }
 
 // Duplicate is an IMEI repeated in the file: Rows lists every row it
@@ -145,9 +187,13 @@ type row struct {
 //     declared quantity, or whose rows declare different quantities, marks
 //     every one of its rows not already invalid as sn_count.
 //  4. A device (S/N) is saved only when all its rows are valid and all its
-//     IMEIs are new. Otherwise its stored IMEIs are reported as already
-//     ready / registered, and its new valid IMEIs as device_incomplete.
-func Classify(rows []UploadRow, existing map[string]Existing) Classification {
+//     IMEIs are new and its S/N is not stored. Otherwise its stored IMEIs are reported as already
+//     ready / registered, and its new valid IMEIs as serial_in_use when the
+//     S/N is stored, device_incomplete when it is not.
+//
+// serials is keyed by SerialKey. S/N are compared case-insensitively, and the
+// rows of a device are saved with the spelling of its first row.
+func Classify(rows []UploadRow, existing map[string]Existing, serials map[string]ExistingSerial) Classification {
 	c := Classification{TotalRows: len(rows)}
 
 	// 1-2. duplicates and per-row checks.
@@ -186,7 +232,7 @@ func Classify(rows []UploadRow, existing map[string]Existing) Classification {
 	bySerial := map[string][]*row{}
 	var serialOrder []string
 	for _, w := range work {
-		s := strings.TrimSpace(w.Serial)
+		s := SerialKey(w.Serial)
 		if s == "" {
 			continue
 		}
@@ -221,7 +267,8 @@ func Classify(rows []UploadRow, existing map[string]Existing) Classification {
 	// 4. device decision.
 	for _, s := range serialOrder {
 		group := bySerial[s]
-		complete := true
+		_, inUse := serials[s]
+		complete := !inUse
 		for _, w := range group {
 			if w.reason != "" {
 				complete = false
@@ -239,8 +286,12 @@ func Classify(rows []UploadRow, existing map[string]Existing) Classification {
 				continue
 			}
 			if _, stored := existing[w.imei]; !stored {
+				if inUse {
+					w.reason = ReasonSerialInUse
+					continue
+				}
 				w.reason = ReasonDeviceIncomplete
-				w.detail = "S/N " + s + ": not saved because another IMEI of this device is invalid or already stored; fix the whole device and upload it again"
+				w.detail = "S/N " + strings.TrimSpace(w.Serial) + ": not saved because another IMEI of this device is invalid or already stored; fix the whole device and upload it again"
 			}
 		}
 	}
@@ -249,14 +300,18 @@ func Classify(rows []UploadRow, existing map[string]Existing) Classification {
 	for _, w := range work {
 		switch {
 		case w.reason != "":
-			c.Invalid = append(c.Invalid, InvalidRow{
+			inv := InvalidRow{
 				Row: w.Row, Value: w.IMEI, Serial: strings.TrimSpace(w.Serial), Reason: w.reason, Detail: w.detail,
-			})
+			}
+			if w.reason == ReasonSerialInUse {
+				inv.SerialInUse(serials[SerialKey(w.Serial)])
+			}
+			c.Invalid = append(c.Invalid, inv)
 		default:
 			e, stored := existing[w.imei]
 			switch {
 			case !stored:
-				c.New = append(c.New, NewRecord{Row: w.Row, IMEI: w.imei, Serial: strings.TrimSpace(w.Serial), ImeiCount: w.quantity})
+				c.New = append(c.New, NewRecord{Row: w.Row, IMEI: w.imei, Serial: strings.TrimSpace(bySerial[SerialKey(w.Serial)][0].Serial), ImeiCount: w.quantity})
 			case e.Status == "registered":
 				c.AlreadyRegistered = append(c.AlreadyRegistered, w.imei)
 			default:

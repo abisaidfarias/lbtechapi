@@ -45,6 +45,7 @@ func FormatMultibandaEmailDate(date time.Time) string {
 	if date.IsZero() {
 		return "-"
 	}
+	date = utils.SantiagoDate(date)
 	return fmt.Sprintf("%02d/%02d/%d", date.Day(), date.Month(), date.Year())
 }
 
@@ -71,6 +72,24 @@ func FormatMultibandaOsVersion(osVersionView, platformOs, osVersion string) stri
 	}
 
 	return platformOs + " " + version
+}
+
+// FormatMultibandaEmailInstant is the Chilean day of a real instant. Unlike
+// FormatMultibandaEmailDate it never takes 00:00:00Z as a calendar date.
+func FormatMultibandaEmailInstant(at time.Time) string {
+	if at.IsZero() {
+		return "-"
+	}
+	return at.In(utils.SantiagoLocation()).Format("02/01/2006")
+}
+
+// FormatMultibandaSar is FormatMultibandaSarValue plus the SAR reference:
+// "0.98 W/Kg (over 10g)".
+func FormatMultibandaSar(value float64, reference string) string {
+	if value == 0 {
+		return FormatMultibandaSarValue(value)
+	}
+	return FormatMultibandaSarValue(value) + utils.SarReferenceSuffix(reference)
 }
 
 func FormatMultibandaSarValue(value float64) string {
@@ -123,7 +142,7 @@ func BuildMultibandaPhaseEmailData(
 		HeaderTitle:             multibandaEmailHeaderTitle(emailKind),
 		ClientName:              clientName,
 		MainMessage:             mainMessage,
-		NotificationDate:        FormatMultibandaEmailDate(now),
+		NotificationDate:        FormatMultibandaEmailInstant(now),
 		CurrentPhase:            MultibandaPhaseLabel(multibanda.CurrentPhase),
 		ProjectType:             projectType,
 		ProcessType:             FormatMultibandaTypeLabel(multibanda.Type),
@@ -134,7 +153,7 @@ func BuildMultibandaPhaseEmailData(
 		SoftwareVersion:         emptyAsDash(multibanda.SoftwareVersion),
 		HardwareVersion:         emptyAsDash(multibanda.HardwareVersion),
 		OsVersion:               FormatMultibandaOsVersion(multibanda.OsVersionView, platformOs, multibanda.OsVersion),
-		SARValue:                FormatMultibandaSarValue(sarValue),
+		SARValue:                FormatMultibandaSar(sarValue, multibanda.SarReference),
 		UpdatedBy:               emptyAsDash(userName),
 		PlanningDate:            FormatMultibandaEmailDate(multibanda.PlanningDate),
 		SampleStartDate:         FormatMultibandaEmailDate(multibanda.SampleStartDate),
@@ -259,6 +278,9 @@ func ApplyMultibandaReportEmailDetails(data *MultibandaPhaseEmailData, details M
 	if details.WithoutTesting {
 		data.TestReportURL = ""
 		ApplySkippedTestingDates(data)
+		data.MultibandCertificateURL = ""
+		data.HeaderTitle = SmrWithoutTestingHeader
+		data.UpdatedByLabel = "Validated By"
 		// There is no test report: the intro must not say one was generated.
 		// The template prints "MainMessage NotificationDate", so the date goes
 		// inside the message and NotificationDate is cleared.
@@ -267,11 +289,12 @@ func ApplyMultibandaReportEmailDetails(data *MultibandaPhaseEmailData, details M
 	}
 }
 
-// SmrWithoutTestingReportMessage replaces the "report available" intro for an
-// SMR without testing (%s = validation date).
-const SmrWithoutTestingReportMessage = "The following SMR without testing was validated on %s. " +
-	"It does not require samples nor testing, so there is no test report; " +
-	"FM Radio and the stamp below were confirmed by LB Technology."
+// Texts of the approval email of an SMR without testing (%s = validation date).
+const (
+	SmrWithoutTestingHeader        = "Multibanda SMR without Testing Notification"
+	SmrWithoutTestingSubject       = "Subject: SMR without Testing confirmed"
+	SmrWithoutTestingReportMessage = "The SMR request was validated on %s (no testing required)"
+)
 
 func emptyAsDash(value string) string {
 	if strings.TrimSpace(value) == "" {
