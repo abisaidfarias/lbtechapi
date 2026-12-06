@@ -443,6 +443,8 @@ func exportHomologationFile(homologations []*responses.HomologationExpanded) (by
 			cell, _ = excelize.CoordinatesToCellName(20, index+2)
 			file.SetCellValue(utils.PAGE, cell, fmt.Sprintf("%d/%d/%d", day, month, year))
 		}
+		cell, _ = excelize.CoordinatesToCellName(21, index+2)
+		file.SetCellValue(utils.PAGE, cell, h.Scope)
 	}
 
 	var b bytes.Buffer

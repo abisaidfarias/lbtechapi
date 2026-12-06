@@ -181,6 +181,10 @@ func initDB() *mongo.Database {
 		{Keys: primitive.D{{Key: "category", Value: 1}, {Key: "value_key", Value: 1}}, Options: options.Index().SetUnique(true).SetName("uniq_device_catalog_category_value")},
 		{Keys: primitive.D{{Key: "category", Value: 1}, {Key: "order", Value: 1}}, Options: options.Index().SetName("device_catalog_category_order")},
 	})
+	// Homologation testing types: unique name (case-insensitive key).
+	database.Collection("homologation_testing_types").Indexes().CreateMany(context.Background(), []mongo.IndexModel{
+		{Keys: primitive.D{{Key: "name_key", Value: 1}}, Options: options.Index().SetUnique(true).SetName("uniq_homologation_testing_type_name")},
+	})
 	database.Collection("imei_batches").Indexes().CreateMany(context.Background(), []mongo.IndexModel{
 		{Keys: primitive.D{{Key: "created_at", Value: -1}, {Key: "_id", Value: -1}}, Options: options.Index().SetName("imei_batches_created")},
 		{Keys: bson.M{"code": 1}, Options: options.Index().SetUnique(true).SetName("uniq_imei_batches_code")},

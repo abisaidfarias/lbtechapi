@@ -94,6 +94,7 @@ var ExcelHomologationHeaders = map[string]string{
 	"R1": "UnderStartDate",
 	"S1": "UnderEndDate",
 	"T1": "CompletedDate",
+	"U1": "Scope",
 }
 var ExcelDeviceTrackinHeaders = map[string]string{
 	"A1": "Imei",

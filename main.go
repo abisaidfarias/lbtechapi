@@ -150,6 +150,10 @@ var (
 	deviceCatalogRepository repositories.IDeviceCatalogRepository = repositories.NewDeviceCatalogRepository()
 	deviceCatalogService    services.IDeviceCatalogService        = services.NewDeviceCatalogService(deviceCatalogRepository)
 	deviceCatalogController controllers.IDeviceCatalogController  = controllers.NewDeviceCatalogController(deviceCatalogService)
+
+	homologationTestingTypeRepository repositories.IHomologationTestingTypeRepository = repositories.NewHomologationTestingTypeRepository()
+	homologationTestingTypeService    services.IHomologationTestingTypeService        = services.NewHomologationTestingTypeService(homologationTestingTypeRepository, userRepository)
+	homologationTestingTypeController controllers.IHomologationTestingTypeController  = controllers.NewHomologationTestingTypeController(homologationTestingTypeService)
 	configurationService    services.IConfigurationService        = services.NewConfigurationService(configurationRepository, deviceCatalogService)
 	configurationController controllers.IConfigurationController  = controllers.NewConfigurationController(configurationService)
 
@@ -403,6 +407,11 @@ func main() {
 			deviceTracking.PUT(":id", deviceTrackingController.Update())
 			deviceTracking.POST("advanced-search", deviceTrackingController.AdvancedSearch())
 			deviceTracking.GET("search-options", deviceTrackingController.AdvancedSearchOptions())
+		}
+		homologationTestingTypes := v1.Group("/homologation-testing-types")
+		{
+			homologationTestingTypes.GET("", homologationTestingTypeController.List())
+			homologationTestingTypes.POST("", homologationTestingTypeController.Create())
 		}
 		deviceCatalogs := v1.Group("/device-catalogs")
 		{

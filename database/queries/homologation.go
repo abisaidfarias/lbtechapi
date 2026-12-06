@@ -423,6 +423,8 @@ func UpdateHomologation(homologation *models.Homologation, oid primitive.ObjectI
 				{Key: "company", Value: homologation.Company},
 				{Key: "os_version", Value: homologation.OsVersion},
 				{Key: "carrier", Value: homologation.Carrier},
+				{Key: "testing_type", Value: homologation.TestingType},
+				{Key: "scope", Value: homologation.Scope},
 			},
 		},
 	}

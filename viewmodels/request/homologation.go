@@ -32,6 +32,7 @@ type Homologation struct {
 	ResultUrl          string       `bson:"result_url" json:"result_url"`
 	Carrier            string       `bson:"carrier" json:"carrier"`
 	TestingType        string       `bson:"testing_type" json:"testing_type"`
+	Scope              string       `bson:"scope" json:"scope"`
 	Comment            string       `bson:"comment" json:"comment"`
 	ApprovalTypeOption string       `bson:"approval_type_option" json:"approval_type_option"`
 	Notifications      []string     `bson:"notifications" json:"notifications"`
