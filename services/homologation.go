@@ -73,6 +73,15 @@ func (s *homologationService) Create(homologationRequest *request.Homologation, 
 	testPlanID, _ := primitive.ObjectIDFromHex(homologationRequest.TestPlan)
 	brandID, _ := primitive.ObjectIDFromHex(homologationRequest.Brand)
 
+	// An external user creates homologations only for their own company.
+	user, err := s.userRepository.GetByID(userID)
+	if err != nil {
+		return nil, err
+	}
+	if !functions.UserHasClientAccess(user, companyID) {
+		return nil, fmt.Errorf("%w", utils.ErrorForbidden)
+	}
+
 	existHomologation, err := s.homologationRepository.GetPrevious(deviceID,
 		countryID, companyID, homologationRequest.IsInternalProject)
 	if err != nil {

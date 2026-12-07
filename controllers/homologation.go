@@ -1,9 +1,12 @@
 package controllers
 
 import (
+	"errors"
 	"fmt"
 	"net/http"
 	"time"
+
+	apputils "github.com/abisaidfarias/lbtechapi/utils"
 
 	"github.com/abisaidfarias/lbtechapi/services"
 	utils "github.com/abisaidfarias/lbtechapi/utils/errors"
@@ -77,6 +80,10 @@ func (c *homologationController) Create() gin.HandlerFunc {
 			return
 		}
 
+		if errors.Is(err, apputils.ErrorForbidden) {
+			ctx.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+			return
+		}
 		if err != nil {
 			ctx.Status(http.StatusInternalServerError)
 			handleErrorResponse(ctx, err)
