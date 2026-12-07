@@ -15,6 +15,7 @@ func DeviceRequestToDevice(device *request.Device) *models.Device {
 		sarValue = *device.SarValue
 	}
 	return &models.Device{
+		SarReference:           device.SarReference,
 		Type:                   device.Type,
 		Brand:                  objID,
 		CommercialModel:        device.CommercialModel,
@@ -52,7 +53,8 @@ func DeviceRequestToDevice(device *request.Device) *models.Device {
 		BandGsm:                device.BandGsm,
 		BandWcdma:              device.BandWcdma,
 		BandLte:                device.BandLte,
-		Band5g:                 device.Band5g,
+		Band5gNsa:              device.Band5gNsa,
+		Band5gSa:               device.Band5gSa,
 		CarrierAgg:             device.CarrierAgg,
 		NetworkGsm:             device.NetworkGsm,
 		NetworkWcdma:           device.NetworkWcdma,
@@ -60,7 +62,8 @@ func DeviceRequestToDevice(device *request.Device) *models.Device {
 		NetworkVolte:           device.NetworkVolte,
 		NetworkVowifi:          device.NetworkVowifi,
 		NetworkVilte:           device.NetworkVilte,
-		Network5g:              device.Network5g,
+		Network5gNsa:           device.Network5gNsa,
+		Network5gSa:            device.Network5gSa,
 		NetworkCarrierAgg:      device.NetworkCarrierAgg,
 		ImageUrl:               device.ImageUrl,
 		SoftwareCode:           device.SoftwareCode,
@@ -79,7 +82,12 @@ func DeviceToDeviceResponse(device *models.Device) *responses.DeviceExpanded {
 
 	brand := new(responses.Brand)
 	brand.ID = device.Brand
+	sarReference := ""
+	if device.SarReference != nil {
+		sarReference = *device.SarReference
+	}
 	return &responses.DeviceExpanded{
+		SarReference:           sarReference,
 		ID:                     device.ID,
 		Type:                   device.Type,
 		Brand:                  *brand,
@@ -118,7 +126,8 @@ func DeviceToDeviceResponse(device *models.Device) *responses.DeviceExpanded {
 		BandGsm:                device.BandGsm,
 		BandWcdma:              device.BandWcdma,
 		BandLte:                device.BandLte,
-		Band5g:                 device.Band5g,
+		Band5gNsa:              device.Band5gNsa,
+		Band5gSa:               device.Band5gSa,
 		CarrierAgg:             device.CarrierAgg,
 		NetworkGsm:             device.NetworkGsm,
 		NetworkWcdma:           device.NetworkWcdma,
@@ -126,7 +135,8 @@ func DeviceToDeviceResponse(device *models.Device) *responses.DeviceExpanded {
 		NetworkVolte:           device.NetworkVolte,
 		NetworkVowifi:          device.NetworkVowifi,
 		NetworkVilte:           device.NetworkVilte,
-		Network5g:              device.Network5g,
+		Network5gNsa:           device.Network5gNsa,
+		Network5gSa:            device.Network5gSa,
 		NetworkCarrierAgg:      device.NetworkCarrierAgg,
 		ImageUrl:               device.ImageUrl,
 		SoftwareCode:           device.SoftwareCode,

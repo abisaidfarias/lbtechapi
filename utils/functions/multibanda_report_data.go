@@ -3,6 +3,8 @@ package functions
 import (
 	"strings"
 	"time"
+
+	"github.com/abisaidfarias/lbtechapi/utils"
 )
 
 // BuildMultibandaReportFileName is the download name for the generated report:
@@ -14,7 +16,7 @@ func BuildMultibandaReportFileName(commercialName, softwareVersion string, testD
 		strings.TrimSpace(softwareVersion),
 	}
 	if !testDate.IsZero() {
-		segments = append(segments, testDate.Format("02-01-2006"))
+		segments = append(segments, utils.SantiagoDate(testDate).Format("02-01-2006"))
 	}
 
 	nonEmpty := make([]string, 0, len(segments))

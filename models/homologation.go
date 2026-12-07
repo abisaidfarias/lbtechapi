@@ -36,6 +36,7 @@ type Homologation struct {
 	ResultUrl          string             `bson:"result_url"`
 	Carrier            string             `bson:"carrier"`
 	TestingType        string             `bson:"testing_type"`
+	Scope              string             `bson:"scope"`
 	Comment            string             `bson:"comment"`
 	ApprovalTypeOption string             `bson:"approval_type_option"`
 	DashBoardPhase     int                `bson:"dashboard_phase"`

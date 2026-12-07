@@ -1,6 +1,7 @@
 package mapping
 
 import (
+	"strings"
 	"time"
 
 	"github.com/abisaidfarias/lbtechapi/models"
@@ -64,6 +65,7 @@ func HomologationRequestToHomologation(homologation *request.Homologation,
 		ResultUrl:          homologation.ResultUrl,
 		Carrier:            homologation.Carrier,
 		TestingType:        homologation.TestingType,
+		Scope:              strings.TrimSpace(homologation.Scope),
 		Comment:            homologation.Comment,
 		ApprovalTypeOption: homologation.ApprovalTypeOption,
 		DashBoardPhase:     homologation.CurrentPhase,
@@ -110,7 +112,7 @@ func HomologationRequestToHomologationUpdate(homologation *request.Homologation)
 		SampleStartDate:   homologation.SampleStartDate,
 		SampleEndDate:     homologation.SampleEndDate,
 		TestStartDate:     homologation.TestStartDate,
-		TestEndDate:       homologation.TestStartDate,
+		TestEndDate:       homologation.TestEndDate,
 		UnderStartDate:    homologation.UnderStartDate,
 		UnderEndDate:      homologation.UnderEndDate,
 		CompletedDate:     homologation.CompletedDate,
@@ -119,6 +121,9 @@ func HomologationRequestToHomologationUpdate(homologation *request.Homologation)
 		OsVersion:         homologation.OsVersion,
 		Carrier:           homologation.Carrier,
 		TestingType:       homologation.TestingType,
+		Scope:             strings.TrimSpace(homologation.Scope),
+		ResultUrl:         homologation.ResultUrl,
+		Comment:           homologation.Comment,
 		CurrentPhase:      homologation.CurrentPhase,
 		Status:            homologation.Status,
 	}

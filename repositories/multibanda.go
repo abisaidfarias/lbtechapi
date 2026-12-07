@@ -30,6 +30,12 @@ type IMultibandaRepository interface {
 	SetTestReportURL(primitive.ObjectID, string) error
 	SetReportDate(primitive.ObjectID, time.Time) error
 	SetReportAttachments(primitive.ObjectID, string, string, string, string) error
+	ApplySmrDecision(primitive.ObjectID, primitive.M, models.SmrValidationEntry) (bool, error)
+	SetSmrValidation(primitive.ObjectID, *models.SmrValidation) error
+	LastGeneratedReportOfDevice(device, exclude primitive.ObjectID) (*SmrSourceReport, error)
+	LastSmrApprovalOfDevice(device, exclude primitive.ObjectID) (*SmrSourceApproval, error)
+	GeneratedReportOf(multibanda primitive.ObjectID) (*SmrSourceReport, error)
+	SmrApprovalOf(multibanda primitive.ObjectID) (*SmrSourceApproval, error)
 }
 
 type multibandaRepository struct {

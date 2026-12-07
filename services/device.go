@@ -49,6 +49,9 @@ func NewDeviceService(deviceRepository repositories.IDeviceRepository,
 
 // Create creates a new test case
 func (s *deviceService) Create(deviceRequest *request.Device, userID string) (*responses.DeviceExpanded, error) {
+	if err := utils.ValidateSarReference(deviceRequest.SarReference); err != nil {
+		return nil, err
+	}
 	if err := s.ensureDeviceModelsUnique("", deviceRequest.TechnicalModel, deviceRequest.CommercialModel); err != nil {
 		return nil, err
 	}
@@ -108,6 +111,9 @@ func (s *deviceService) GetById(id string, userID string) (*responses.Device, er
 
 // Update updates a test case
 func (s *deviceService) Update(id string, deviceRequest *request.Device, userID string) error {
+	if err := utils.ValidateSarReference(deviceRequest.SarReference); err != nil {
+		return err
+	}
 	if err := s.ensureDeviceModelsUnique(id, deviceRequest.TechnicalModel, deviceRequest.CommercialModel); err != nil {
 		return err
 	}
