@@ -144,6 +144,8 @@ func MultibandaResponseToMultibandaNotify(multibanda responses.MultibandaExpande
 		NeedReflash:             multibanda.NeedReflash,
 		CommentsReflash:         multibanda.CommentsReflash,
 		IsInternalProject:       multibanda.IsInternalProject,
+		RequiresTesting:         multibanda.RequiresTesting,
+		DeviceFMRadio:           multibanda.Device.CommunicationRadio,
 	}
 }
 

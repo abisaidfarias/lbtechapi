@@ -18,6 +18,18 @@ func FormatMultibandaTypeLabel(value string) string {
 	return value
 }
 
+// SmrNoTestingProcessType is the process type of an SMR without testing.
+const SmrNoTestingProcessType = "SMR No Testing"
+
+// FormatMultibandaProcessType is the type label, with SMR without testing
+// told apart from a normal SMR.
+func FormatMultibandaProcessType(value string, requiresTesting *bool) string {
+	if value == enums.MultibandaTypeSMR && requiresTesting != nil && !*requiresTesting {
+		return SmrNoTestingProcessType
+	}
+	return FormatMultibandaTypeLabel(value)
+}
+
 func FormatMultibandaEvaluationTypes(values []string) string {
 	if len(values) == 0 {
 		return "—"
@@ -145,7 +157,10 @@ func BuildMultibandaPhaseEmailData(
 		NotificationDate:        FormatMultibandaEmailInstant(now),
 		CurrentPhase:            MultibandaPhaseLabel(multibanda.CurrentPhase),
 		ProjectType:             projectType,
-		ProcessType:             FormatMultibandaTypeLabel(multibanda.Type),
+		ProcessType:             FormatMultibandaProcessType(multibanda.Type, multibanda.RequiresTesting),
+		// Every Multi-band email shows FM Radio; until a report or validation
+		// sets it, it is the device's value.
+		FMRadio: emptyAsDash(enums.ReportFMRadioFromDevice(multibanda.DeviceFMRadio)),
 		EvaluationTypes:         FormatMultibandaEvaluationTypes(multibanda.EvaluationType),
 		Brand:                   brandName,
 		TechnicalModel:          technicalModel,
@@ -221,8 +236,9 @@ var stampChipColors = map[string]string{
 	"SAE": "#f07d00",
 }
 
-const stampChipBaseStyle = "display:inline-block; padding:2px 6px; margin-right:4px; " +
-	"border-radius:3px; font-size:11px; font-weight:bold; line-height:16px; "
+// The chips are table cells (Outlook ignores padding on spans).
+const stampChipBaseStyle = "padding:3px 8px; border-radius:4px; font-family:Arial, sans-serif; " +
+	"font-size:13px; font-weight:bold; line-height:18px; text-align:center; "
 
 // MultibandaStampChips derives the badges from the stamp code, which names
 // the bands the device supports ("2g_4g" = 2G and 4G, not 3G). Every stamp

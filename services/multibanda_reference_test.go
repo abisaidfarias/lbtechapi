@@ -289,7 +289,9 @@ func TestUnderEvaluationEmail(t *testing.T) {
 	}
 }
 
-func TestOtherEmailsHaveNoReportRows(t *testing.T) {
+// Every other Multi-band email shows the device's FM Radio but no Stamp Type.
+func TestOtherEmailsShowFMRadioWithoutStamp(t *testing.T) {
+	radio := true
 	for phase := 0; phase <= 4; phase++ {
 		for _, key := range []string{utils.CREATE, utils.PHASE} {
 			if key == utils.PHASE && phase == 3 {
@@ -298,10 +300,15 @@ func TestOtherEmailsHaveNoReportRows(t *testing.T) {
 			sent := captureEmails(t)
 			n := notifyFor("initial", phase)
 			n.Status = 1
-			emailService(&smrRepoStub{source: refReport(time.Now(), "Supported", "2g")}).
+			n.DeviceFMRadio = &radio
+			emailService(&smrRepoStub{source: refReport(time.Now(), "Not Supported", "2g")}).
 				notify(n, primitive.NewObjectID(), key, "u", nil)
-			if len(*sent) != 1 || (*sent)[0].data.ShowReportDetails || strings.Contains((*sent)[0].html, "FM Radio") {
-				t.Errorf("key %s phase %d: FM Radio must not show", key, phase)
+			if len(*sent) != 1 || (*sent)[0].data.ShowReportDetails || strings.Contains((*sent)[0].html, "Stamp Type") {
+				t.Errorf("key %s phase %d: Stamp Type must not show", key, phase)
+				continue
+			}
+			if (*sent)[0].data.FMRadio != "Supported" || !strings.Contains((*sent)[0].html, "<strong>FM Radio</strong>") {
+				t.Errorf("key %s phase %d: FM Radio must show the device value, got %q", key, phase, (*sent)[0].data.FMRadio)
 			}
 		}
 	}
@@ -337,7 +344,7 @@ func TestSmrPendingEmailContent(t *testing.T) {
 	m := &responses.MultibandaExpanded{ID: primitive.NewObjectID(), RequesterName: "Camilo E", CreatedDate: &created,
 		PlanningDate: &created, Brand: responses.Brand{Name: "VIVO"}, Device: responses.Device{CommercialModel: "Y29"}}
 	report := refReport(time.Date(2026, 11, 2, 1, 0, 0, 0, time.UTC), "Supported", "2g")
-	subject, data := BuildSmrPendingEmail(m, report)
+	subject, data := BuildSmrPendingEmail(m, report, newestMultibandaReference(report, nil))
 	if subject != "Subject: SMR without testing - validation required · VIVO Y29" {
 		t.Errorf("subject %q", subject)
 	}
@@ -351,14 +358,19 @@ func TestSmrPendingEmailContent(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	for _, want := range []string{"Dear LB Testers team,", SmrPendingBanner, "SMR · No testing", "Requested By", "Camilo E",
+	if data.FMRadio != "Supported" || data.StampLabel == "—" {
+		t.Errorf("reference values: %q %q", data.FMRadio, data.StampLabel)
+	}
+	for _, want := range []string{"Dear LB Testers team,", SmrPendingBanner, "SMR No Testing", "Requested By", "Camilo E",
+		"<strong>FM Radio</strong>", "<strong>Stamp Type</strong>",
 		"Base report", "Validate in Platform", "?validate=" + m.ID.Hex()} {
 		if !strings.Contains(string(raw), want) {
 			t.Errorf("missing %q", want)
 		}
 	}
-	if _, data = BuildSmrPendingEmail(m, nil); data.BaseReport != "No previous report" {
-		t.Errorf("no report: %q", data.BaseReport)
+	if _, data = BuildSmrPendingEmail(m, nil, newestMultibandaReference(nil, nil)); data.BaseReport != "No previous report" ||
+		data.FMRadio != "—" || data.StampLabel != "—" || !data.ShowReportDetails {
+		t.Errorf("no report: %q %q %q", data.BaseReport, data.FMRadio, data.StampLabel)
 	}
 }
 
@@ -433,5 +445,30 @@ func TestReportPrefilledSar(t *testing.T) {
 	m.Device = responses.Device{SarReference: "1g"}
 	if got := buildReportPrefilled(m); got.SARValue != "" {
 		t.Errorf("%+v", got)
+	}
+}
+
+// The creation subject ends with the process type; an SMR without testing
+// says so there and in the body.
+func TestCreateEmailSubjectHasProcessType(t *testing.T) {
+	off := false
+	for _, c := range []struct {
+		typ      string
+		requires *bool
+		want     string
+	}{
+		{"initial", nil, functions.FormatMultibandaTypeLabel("initial")},
+		{enums.MultibandaTypeMR, nil, "MR"},
+		{enums.MultibandaTypeSMR, nil, "SMR"},
+		{enums.MultibandaTypeSMR, &off, "SMR No Testing"},
+	} {
+		sent := captureEmails(t)
+		n := notifyFor(c.typ, 0)
+		n.RequiresTesting = c.requires
+		emailService(&smrRepoStub{}).notify(n, primitive.NewObjectID(), utils.CREATE, "u", nil)
+		e := (*sent)[0]
+		if e.subject != "Subject: New Multibanda process was created VIVO Y29 - "+c.want || e.data.ProcessType != c.want {
+			t.Errorf("%s: %q / %q", c.want, e.subject, e.data.ProcessType)
+		}
 	}
 }

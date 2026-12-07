@@ -53,4 +53,8 @@ type MultibandaNotify struct {
 	NeedReflash             bool
 	CommentsReflash         string
 	IsInternalProject       bool
+	// RequiresTesting false = SMR without testing; nil when it does not apply.
+	RequiresTesting *bool
+	// DeviceFMRadio is the device's FM Radio (communication_radio).
+	DeviceFMRadio *bool
 }

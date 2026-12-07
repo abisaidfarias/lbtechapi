@@ -623,8 +623,9 @@ func (s *multibandaService) notify(
 
 	switch key {
 	case utils.CREATE:
-		subject = fmt.Sprintf("Subject: New Multibanda process was created %s %s",
-			brand.Name, device.CommercialModel)
+		subject = fmt.Sprintf("Subject: New Multibanda process was created %s %s - %s",
+			brand.Name, device.CommercialModel,
+			functions.FormatMultibandaProcessType(multibanda.Type, multibanda.RequiresTesting))
 		mainMessage = utils.MULTIBANDA_CREATE_MAIN_MESSAGE
 	case utils.PHASE:
 		mainMessage, subject = functions.GetMultibandaNotificationMessageAndSubject(

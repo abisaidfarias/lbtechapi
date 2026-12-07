@@ -7,6 +7,7 @@ import (
 
 	"github.com/abisaidfarias/lbtechapi/repositories"
 	"github.com/abisaidfarias/lbtechapi/utils"
+	"github.com/abisaidfarias/lbtechapi/utils/enums"
 	"github.com/abisaidfarias/lbtechapi/utils/functions"
 	"github.com/abisaidfarias/lbtechapi/utils/mapping"
 	"github.com/abisaidfarias/lbtechapi/viewmodels/responses"
@@ -17,7 +18,6 @@ import (
 const (
 	SmrPendingMainMessage = "A new SMR without testing request needs validation of FM Radio and the stamp. Any internal user can validate it in the platform. Requested on"
 	SmrPendingBanner      = "Action required: validate FM Radio and Stamp type against the last issued report"
-	SmrPendingProcessType = "SMR · No testing"
 	SmrPendingGreeting    = "LB Testers team"
 	SmrPendingActionLabel = "Validate in Platform"
 	SmrNoPreviousReport   = "No previous report"
@@ -39,9 +39,11 @@ var (
 )
 
 // BuildSmrPendingEmail returns the subject and data of the pending email.
-// lastReport is the last generated report of the device (nil when none).
+// lastReport is the last generated report of the device (nil when none) and
+// reference the FM Radio and stamp to validate (nil or empty print "—").
 func BuildSmrPendingEmail(
 	m *responses.MultibandaExpanded, lastReport *repositories.SmrSourceReport,
+	reference *multibandaReference,
 ) (string, functions.MultibandaPhaseEmailData) {
 	notify := mapping.MultibandaResponseToMultibandaNotify(*m)
 	data := functions.BuildMultibandaPhaseEmailData(&notify, m.Brand.Name, m.Device.TechnicalModel,
@@ -50,9 +52,17 @@ func BuildSmrPendingEmail(
 	data.HeaderTitle = "SMR without testing · validation required"
 	data.ClientName = SmrPendingGreeting
 	data.Banner = SmrPendingBanner
-	data.ProcessType = SmrPendingProcessType
+	data.ProcessType = functions.SmrNoTestingProcessType
 	data.UpdatedByLabel = "Requested By"
 	data.BaseReport = smrBaseReport(lastReport)
+	// FM Radio and Stamp Type always show: the values to validate, blank when
+	// there is no previous report or approval.
+	details := functions.MultibandaReportEmailDetails{}
+	if reference != nil {
+		details.FMRadio = enums.ReportFMRadioFromDevice(reference.FMRadio)
+		details.StampCode = reference.StampCode
+	}
+	functions.ApplyMultibandaReportEmailDetails(&data, details)
 	requestedAt := time.Now()
 	if m.CreatedDate != nil {
 		requestedAt = *m.CreatedDate
@@ -86,11 +96,15 @@ func (s *multibandaService) NotifySmrValidationPending(m *responses.MultibandaEx
 		log.Printf("smr pending validation email (%s) skipped: no internal recipients", m.ID.Hex())
 		return
 	}
-	lastReport, lookupErr := s.multibandaRepository.LastGeneratedReportOfDevice(m.Device.ID, m.ID)
-	subject, data := BuildSmrPendingEmail(m, lastReport)
+	reference, lookupErr := resolveMultibandaReference(s.multibandaRepository, m.Device.ID, m.ID)
+	var lastReport *repositories.SmrSourceReport
+	if reference != nil {
+		lastReport = reference.LastReport
+	}
+	subject, data := BuildSmrPendingEmail(m, lastReport, reference)
 	if lookupErr != nil {
 		// Send it anyway; the base report is unknown, not "none".
-		log.Printf("smr pending validation email (%s): last report: %v", m.ID.Hex(), lookupErr)
+		log.Printf("smr pending validation email (%s): reference: %v", m.ID.Hex(), lookupErr)
 		data.BaseReport = "—"
 	}
 	if err := sendMultibandaEmail(to, subject, data); err != nil {

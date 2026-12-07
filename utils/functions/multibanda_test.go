@@ -92,7 +92,7 @@ func TestRenderMultibandaReportEmailShowsFMRadioAndStampLabel(t *testing.T) {
 	for _, want := range []string{
 		"<strong>FM Radio</strong>", ">Supported<",
 		"<strong>Stamp Type</strong>", "Approved — all bands (5G)",
-		">5G</span>", ">SAE</span>",
+		">5G</td>", ">SAE</td>",
 	} {
 		if !strings.Contains(body, want) {
 			t.Errorf("report email is missing %q", want)
