@@ -158,7 +158,7 @@ var (
 	configurationController controllers.IConfigurationController  = controllers.NewConfigurationController(configurationService)
 
 	personRepository repositories.IPersonRepository = repositories.NewPersonRepository()
-	personService    services.IPersonService        = services.NewPersonService(personRepository, deviceTrackingRepository)
+	personService    services.IPersonService        = services.NewPersonService(personRepository, deviceTrackingRepository, userRepository)
 	personController controllers.IPersonController  = controllers.NewPersonController(personService)
 
 	notificationRepository repositories.INotificationRepository = repositories.NewNotificationRepository()

@@ -1,7 +1,13 @@
 package services
 
 import (
+	"fmt"
+
+	"github.com/abisaidfarias/lbtechapi/models"
 	"github.com/abisaidfarias/lbtechapi/repositories"
+	"github.com/abisaidfarias/lbtechapi/utils"
+	"github.com/abisaidfarias/lbtechapi/utils/enums"
+	"github.com/abisaidfarias/lbtechapi/utils/functions"
 	"github.com/abisaidfarias/lbtechapi/utils/mapping"
 	"github.com/abisaidfarias/lbtechapi/viewmodels/request"
 	"github.com/abisaidfarias/lbtechapi/viewmodels/responses"
@@ -14,20 +20,45 @@ type IPersonService interface {
 	Get() ([]*responses.Person, error)
 	Delete(string) (bool, error)
 	Update(string, *request.Person) error
+	// RequireWrite fails with ErrorForbidden unless the user's profile allows
+	// writing Tracking: only they manage external responsibles.
+	RequireWrite(userID string) error
 }
 
 type personService struct {
 	personRepository         repositories.IPersonRepository
 	deviceTrackingRepository repositories.IDeviceTrackingRepository
+	userRepository           repositories.IUserRepository
 }
 
 // NewPersonService is a constructor
 func NewPersonService(personRepository repositories.IPersonRepository,
-	deviceTrackingRepository repositories.IDeviceTrackingRepository) IPersonService {
+	deviceTrackingRepository repositories.IDeviceTrackingRepository,
+	userRepository repositories.IUserRepository) IPersonService {
 	return &personService{
 		personRepository:         personRepository,
 		deviceTrackingRepository: deviceTrackingRepository,
+		userRepository:           userRepository,
 	}
+}
+
+func (s *personService) RequireWrite(userID string) error {
+	user, err := s.userRepository.GetByID(userID)
+	if err != nil {
+		return err
+	}
+	profile, err := s.userRepository.GetProfileByID(user.ID)
+	if err != nil {
+		return err
+	}
+	claims := make([]models.Claim, 0, len(profile.Claims))
+	for _, claim := range profile.Claims {
+		claims = append(claims, models.Claim{Name: claim.Name, Allow: claim.Allow})
+	}
+	if !functions.HasProfileClaim(claims, enums.CanWriteTracking) {
+		return fmt.Errorf("%w", utils.ErrorForbidden)
+	}
+	return nil
 }
 
 // Create creates a new cateogry

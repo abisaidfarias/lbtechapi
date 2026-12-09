@@ -1,7 +1,10 @@
 package controllers
 
 import (
+	"errors"
 	"net/http"
+
+	apputils "github.com/abisaidfarias/lbtechapi/utils"
 
 	"github.com/abisaidfarias/lbtechapi/services"
 	utils "github.com/abisaidfarias/lbtechapi/utils/errors"
@@ -43,9 +46,27 @@ func NewPersonController(personService services.IPersonService) IPersonControlle
 // @Failure 409 {object} map[string]string "Persona duplicada"
 // @Failure 500 {object} map[string]string "Error interno del servidor"
 // @Router /person [post]
+// allowWrite answers 403 when the user may not manage external responsibles
+// (profile without canWriteTracking) and reports whether to go on.
+func (c *personController) allowWrite(ctx *gin.Context) bool {
+	err := c.personService.RequireWrite(ctx.MustGet("userID").(string))
+	if err == nil {
+		return true
+	}
+	if errors.Is(err, apputils.ErrorForbidden) {
+		ctx.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+	} else {
+		handleErrorResponse(ctx, err)
+	}
+	return false
+}
+
 func (c *personController) Create() gin.HandlerFunc {
 
 	return func(ctx *gin.Context) {
+		if !c.allowWrite(ctx) {
+			return
+		}
 
 		var person request.Person
 
@@ -115,6 +136,9 @@ func (c *personController) Get() gin.HandlerFunc {
 func (c *personController) Delete() gin.HandlerFunc {
 
 	return func(ctx *gin.Context) {
+		if !c.allowWrite(ctx) {
+			return
+		}
 		var id string = ctx.Param("id")
 
 		hasRelations, err := c.personService.Delete(id)
@@ -150,6 +174,9 @@ func (c *personController) Update() gin.HandlerFunc {
 
 	return func(ctx *gin.Context) {
 
+		if !c.allowWrite(ctx) {
+			return
+		}
 		var id string = ctx.Param("id")
 
 		var person request.Person

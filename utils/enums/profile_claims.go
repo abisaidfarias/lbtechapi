@@ -8,6 +8,9 @@ const (
 	CanReadShipmentControl   = "canReadShipmentControl"
 	CanWriteShipmentControl  = "canWriteShipmentControl"
 	CanDeleteShipmentControl = "canDeleteShipmentControl"
+
+	// CanWriteTracking also guards the external responsibles (persons).
+	CanWriteTracking = "canWriteTracking"
 )
 
 // MultibandaProfileClaims lists the profile permissions for the Multibanda module.
