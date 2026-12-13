@@ -26,4 +26,6 @@ type HomologationResume struct {
 	TestingType        string    `bson:"testing_type" json:"testing_type"`
 	Comment            string    `bson:"comment" json:"comment"`
 	ApprovalTypeOption string    `bson:"approval_type_option" json:"approval_type_option"`
+	// TestingProgress: not sent = keep, -1 = back to automatic, 0..100 = manual %.
+	TestingProgress *int `json:"testing_progress"`
 }

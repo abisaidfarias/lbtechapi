@@ -147,7 +147,8 @@ func ValidateHomologationRequest(homologation *responses.Homologation,
 		return false, &customeErr
 	}
 	if homologation.Status == enums.HomologationStatus_value["APPROVED"] {
-		if homologationRequest.Type != enums.HomologationType_value["MAINTENANCE"] {
+		// SMR and OS Upgrade are maintenance variants: also allowed after an approval.
+		if !IsMaintenanceLikeType(homologationRequest.Type) {
 			var customeErr models.CustomError
 			customeErr.Code = HomologationMustBeMaintenanceCode
 			customeErr.Err = HomologationMustBeMaintenance
@@ -164,4 +165,11 @@ func ValidateHomologationRequest(homologation *responses.Homologation,
 	}
 	return true, nil
 
+}
+
+// IsMaintenanceLikeType: Maintenance, SMR and OS Upgrade follow an approved homologation.
+func IsMaintenanceLikeType(t int) bool {
+	return t == enums.HomologationType_value["MAINTENANCE"] ||
+		t == enums.HomologationType_value["SMR"] ||
+		t == enums.HomologationType_value["OS_UPGRADE"]
 }

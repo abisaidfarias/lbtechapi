@@ -120,8 +120,8 @@ var (
 
 	homologationRepository repositories.IHomologationRepository = repositories.NewHomologationRepository()
 	homologationService    services.IHomologationService        = services.NewHomologationService(homologationRepository, testCategoryRepository,
-		userRepository, notificationRepository, brandRepository, deviceRepository, countryRepository)
-	homologationController controllers.IHomologationController = controllers.NewHomologationController(homologationService)
+		userRepository, notificationRepository, brandRepository, deviceRepository, countryRepository, companyRepository)
+	homologationController controllers.IHomologationController = controllers.NewHomologationController(homologationService, storageService)
 
 	dashboardService    services.IDashboardService       = services.NewDashboardService(homologationRepository, userRepository)
 	dashboardController controllers.IDashboardController = controllers.NewDashboardController(dashboardService)
@@ -369,6 +369,7 @@ func main() {
 			homologation.GET(":id/test/fails", homologationController.GetHomologationFails())
 			homologation.POST(":id/failTest", homologationController.CreateFailTest())
 			homologation.PUT(":id/document", homologationController.UpdateDocument())
+			homologation.POST(":id/bugs-report", homologationController.UploadBugsReport())
 			homologation.PUT(":id/homologation", homologationController.Update())
 			homologation.DELETE(":id", homologationController.Delete())
 			homologation.PUT(":id/failTest", homologationController.UpdateFailTest())

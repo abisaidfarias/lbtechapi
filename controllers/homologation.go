@@ -3,6 +3,7 @@ package controllers
 import (
 	"errors"
 	"fmt"
+	"io"
 	"net/http"
 	"time"
 
@@ -25,6 +26,7 @@ type IHomologationController interface {
 	GetHomologationFails() gin.HandlerFunc
 	CreateFailTest() gin.HandlerFunc
 	UpdateDocument() gin.HandlerFunc
+	UploadBugsReport() gin.HandlerFunc
 	Delete() gin.HandlerFunc
 	Update() gin.HandlerFunc
 	ExportHomologation() gin.HandlerFunc
@@ -35,13 +37,31 @@ type IHomologationController interface {
 // AuthController implementation of the interface
 type homologationController struct {
 	homologationService services.IHomologationService
+	storageService      services.IStorageService
 }
 
 //NewUserController is the constructor
-func NewHomologationController(homologationService services.IHomologationService) IHomologationController {
+func NewHomologationController(homologationService services.IHomologationService,
+	storageService services.IStorageService) IHomologationController {
 	return &homologationController{
 		homologationService: homologationService,
+		storageService:      storageService,
 	}
+}
+
+// allowInternalWrite answers 403 unless the user is internal with canWriteHomologations,
+// and reports whether to go on.
+func (c *homologationController) allowInternalWrite(ctx *gin.Context) bool {
+	err := c.homologationService.RequireInternalWrite(ctx.MustGet("userID").(string))
+	if err == nil {
+		return true
+	}
+	if errors.Is(err, apputils.ErrorForbidden) {
+		ctx.JSON(http.StatusForbidden, gin.H{"error": err.Error()})
+	} else {
+		handleErrorResponse(ctx, err)
+	}
+	return false
 }
 
 // Create godoc
@@ -336,17 +356,21 @@ func (c *homologationController) CreateFailTest() gin.HandlerFunc {
 func (c *homologationController) UpdateDocument() gin.HandlerFunc {
 	return func(ctx *gin.Context) {
 
+		if !c.allowInternalWrite(ctx) {
+			return
+		}
 		id := ctx.Param("id")
 
-		var homologation *request.Homologation
-
-		err := ctx.ShouldBindJSON(&homologation)
-		if err != nil {
+		// Only the URL: binding the whole homologation (company, device, country and
+		// os_version required) answered 400 to the Test Result upload.
+		var body struct {
+			DocumentUrl string `json:"document_url" binding:"required"`
+		}
+		if err := ctx.ShouldBindJSON(&body); err != nil {
 			ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
 			return
 		}
-		err = c.homologationService.UpdateDocument(id, homologation)
-		if err != nil {
+		if err := c.homologationService.UpdateDocument(id, body.DocumentUrl); err != nil {
 			handleErrorResponse(ctx, err)
 			return
 		}
@@ -354,6 +378,72 @@ func (c *homologationController) UpdateDocument() gin.HandlerFunc {
 		ctx.Status(http.StatusOK)
 	}
 
+}
+
+// UploadBugsReport godoc
+// @Summary Subir Bugs Report
+// @Description Sube el Bugs Report de la homologación (cualquier formato, máx. 50 MB). Solo usuarios internos con canWriteHomologations.
+// @Tags Homologations
+// @Accept multipart/form-data
+// @Produce json
+// @Security Bearer
+// @Param id path string true "ID de la homologación"
+// @Param file formData file true "Archivo (máx. 50 MB)"
+// @Success 200 {object} responses.UploadFileResponse "Bugs Report guardado"
+// @Failure 400 {object} map[string]string "Archivo inválido"
+// @Failure 403 {object} map[string]string "Sin permiso"
+// @Router /homologation/{id}/bugs-report [post]
+func (c *homologationController) UploadBugsReport() gin.HandlerFunc {
+	return func(ctx *gin.Context) {
+		if !c.allowInternalWrite(ctx) {
+			return
+		}
+		id := ctx.Param("id")
+
+		var form Form
+		if err := ctx.ShouldBind(&form); err != nil {
+			ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		if form.File.Size <= 0 {
+			ctx.JSON(http.StatusBadRequest, gin.H{"error": "file is empty"})
+			return
+		}
+		if form.File.Size > apputils.MaxBugsReportFileSize {
+			ctx.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("file exceeds maximum size of %dMB", apputils.MaxBugsReportFileSize/(1<<20))})
+			return
+		}
+		file, err := form.File.Open()
+		if err != nil {
+			ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		defer file.Close()
+		content, err := io.ReadAll(io.LimitReader(file, apputils.MaxBugsReportFileSize+1))
+		if err != nil {
+			ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+			return
+		}
+		if int64(len(content)) > apputils.MaxBugsReportFileSize {
+			ctx.JSON(http.StatusBadRequest, gin.H{"error": fmt.Sprintf("file exceeds maximum size of %dMB", apputils.MaxBugsReportFileSize/(1<<20))})
+			return
+		}
+
+		result, err := c.storageService.UploadAnyFile(content, form.File.Filename)
+		if err != nil {
+			if apputils.IsValidationError(err) {
+				ctx.JSON(http.StatusBadRequest, gin.H{"error": err.Error()})
+				return
+			}
+			handleErrorResponse(ctx, err)
+			return
+		}
+		if err := c.homologationService.UpdateBugsReport(id, result.URL); err != nil {
+			handleErrorResponse(ctx, err)
+			return
+		}
+		ctx.JSON(http.StatusOK, result)
+	}
 }
 
 // Delete godoc

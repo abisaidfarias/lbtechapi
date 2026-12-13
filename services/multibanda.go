@@ -281,6 +281,9 @@ func (s *multibandaService) Update(id string, multibandaRequest *request.Multiba
 		deviceID,
 		brandID,
 	)
+	if err := functions.GuardTestEndNeedsReport(multibanda.TestEndDate, existing); err != nil {
+		return err
+	}
 	mapping.PreserveMultibandaTestReportURL(multibanda, existing.TestReportUrl)
 	setMultibandaDashboardPhase(multibanda)
 
@@ -357,6 +360,9 @@ func (s *multibandaService) PhaseChange(id string, multibandaRequest *request.Mu
 	}
 
 	multibanda := mapping.MultibandaRequestToMultibandaResume(multibandaRequest)
+	if err := functions.GuardTestEndNeedsReport(multibanda.TestEndDate, existing); err != nil {
+		return err
+	}
 	functions.ApplyMultibandaPhaseDateRules(multibanda, existing)
 	mapping.PreserveMultibandaTestReportURL(multibanda, existing.TestReportUrl)
 	setMultibandaDashboardPhase(multibanda)

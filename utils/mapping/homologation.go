@@ -95,6 +95,7 @@ func HomologationRequestToHomologationResume(homologation *request.HomologationR
 		TestingType:        homologation.TestingType,
 		Comment:            homologation.Comment,
 		ApprovalTypeOption: homologation.ApprovalTypeOption,
+		TestingProgress:    homologation.TestingProgress,
 	}
 }
 func HomologationRequestToHomologationUpdate(homologation *request.Homologation) *models.Homologation {

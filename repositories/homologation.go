@@ -36,7 +36,7 @@ type IHomologationRepository interface {
 	GetGroupedByBrandType(companies []primitive.ObjectID,
 		devices []primitive.ObjectID, countries []primitive.ObjectID) ([]*responses.ChartVolumeType, error)
 	GetByTestPlan(testPlan primitive.ObjectID) (*responses.Homologation, error)
-	UpdateDocument(string, primitive.ObjectID) error
+	UpdateDocument(field string, url string, id primitive.ObjectID) error
 	GetHomologationsGroupedByPhase(companies []primitive.ObjectID,
 		devices []primitive.ObjectID, countries []primitive.ObjectID, companyId primitive.ObjectID,
 		isInternal bool) ([]*responses.DashboardTotal, error)
@@ -336,9 +336,9 @@ func (r *homologationRepository) GetByTestPlan(testPlanId primitive.ObjectID) (*
 	}
 	return homologation, nil
 }
-func (r *homologationRepository) UpdateDocument(documentUrl string, homologationId primitive.ObjectID) error {
+func (r *homologationRepository) UpdateDocument(field string, url string, homologationId primitive.ObjectID) error {
 
-	filter, update := queries.UpdateDocument(documentUrl, homologationId)
+	filter, update := queries.UpdateDocument(field, url, homologationId)
 
 	_, err := homologationCollection.UpdateOne(context.TODO(), filter, update)
 

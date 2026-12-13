@@ -103,6 +103,10 @@ func (s stubStorage) UploadUserFile([]byte, string) (responses.UploadFileRespons
 	return responses.UploadFileResponse{}, nil
 }
 
+func (s stubStorage) UploadAnyFile([]byte, string) (responses.UploadFileResponse, error) {
+	return responses.UploadFileResponse{}, nil
+}
+
 func (s stubStorage) UploadFileWithKey([]byte, string) (string, error) { return s.url, nil }
 
 func (stubStorage) DeletePublicFile(string) error { return nil }
@@ -256,8 +260,10 @@ func TestGenerateReportsLinkFailure(t *testing.T) {
 
 // Before Under Evaluation testing is still open, so generation has to be
 // refused without saving anything or touching the process.
-func TestGenerateRejectsPhasesBeforeUnderEvaluation(t *testing.T) {
-	for _, phase := range []string{"PLANNING", "SAMPLE_RECEPTION", "TEST"} {
+// The report is generated during Testing (Cambios 11-Dic, point 4), so only the
+// phases before Testing are rejected.
+func TestGenerateRejectsPhasesBeforeTesting(t *testing.T) {
+	for _, phase := range []string{"PLANNING", "SAMPLE_RECEPTION"} {
 		t.Run(phase, func(t *testing.T) {
 			service, multibandaRepo, reportRepo := newReportServiceForTest("https://s3/report.pdf")
 			multibandaRepo.multibanda.CurrentPhase = enums.HomologationPhase_value[phase]
@@ -278,8 +284,8 @@ func TestGenerateRejectsPhasesBeforeUnderEvaluation(t *testing.T) {
 
 // Complete must keep working so a finished process can still regenerate its
 // report.
-func TestGenerateAllowsUnderEvaluationAndComplete(t *testing.T) {
-	for _, phase := range []string{"UNDER_EVALUATION", "COMPLETE"} {
+func TestGenerateAllowsTestingAndLater(t *testing.T) {
+	for _, phase := range []string{"TEST", "UNDER_EVALUATION", "COMPLETE"} {
 		t.Run(phase, func(t *testing.T) {
 			service, multibandaRepo, _ := newReportServiceForTest("https://s3/report.pdf")
 			multibandaRepo.multibanda.CurrentPhase = enums.HomologationPhase_value[phase]
