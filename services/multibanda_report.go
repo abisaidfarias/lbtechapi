@@ -174,8 +174,9 @@ func (s *multibandaReportService) Generate(
 		return nil, err
 	}
 
-	// The report closes the testing stage, so it cannot be generated until the
-	// process reaches Under Evaluation. Complete stays allowed for regeneration.
+	// The report is generated during Testing: the Testing end date (the move to
+	// Under Evaluation) requires it (Cambios 11-Dic, point 4; see
+	// functions.GuardTestEndNeedsReport). Later phases stay allowed for regeneration.
 	if v := ctx.multibanda.SmrValidation; v != nil {
 		switch v.Status {
 		case models.SmrValidationPending:
@@ -184,8 +185,8 @@ func (s *multibandaReportService) Generate(
 			return nil, utils.NewValidationError(functions.SmrErrRejectedClosed)
 		}
 	}
-	if ctx.multibanda.CurrentPhase < enums.HomologationPhase_value["UNDER_EVALUATION"] {
-		return nil, utils.NewValidationError("report can only be generated from under evaluation")
+	if ctx.multibanda.CurrentPhase < enums.HomologationPhase_value["TEST"] {
+		return nil, utils.NewValidationError("report can only be generated from testing")
 	}
 
 	// FM Radio is taken from the device, so a device that does not declare it

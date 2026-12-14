@@ -11,4 +11,7 @@ type Company struct {
 	Rut                    string `json:"rut"`
 	RazonSocial            string `json:"razon_social"`
 	AllowSmrWithoutTesting bool   `json:"allow_smr_without_testing"`
+	DefaultCarrier         string `json:"default_carrier"`
+	HidePhoneInfo          bool   `json:"hide_phone_info"`
+	ShowTestingProgress    bool   `json:"show_testing_progress"`
 }

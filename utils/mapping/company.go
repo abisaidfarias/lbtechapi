@@ -17,5 +17,8 @@ func CompanyRequestToCompany(company *request.Company) (*models.Company, error) 
 		Rut:                    strings.TrimSpace(company.Rut),
 		RazonSocial:            strings.TrimSpace(company.RazonSocial),
 		AllowSmrWithoutTesting: company.AllowSmrWithoutTesting,
+		DefaultCarrier:         strings.TrimSpace(company.DefaultCarrier),
+		HidePhoneInfo:          company.HidePhoneInfo,
+		ShowTestingProgress:    company.ShowTestingProgress,
 	}, nil
 }

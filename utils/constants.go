@@ -77,3 +77,9 @@ var TEMPLATE_DEVICE_PATH = "utils/htmlMessageTemplate/device.html"
 
 // MaxUploadFileSize is the maximum allowed multipart upload size (50 MiB).
 const MaxUploadFileSize int64 = 50 << 20
+
+// MaxBugsReportFileSize caps the homologation Bugs Report (any format). Camilo asked
+// for 100 MB, but it stays at 50 MB until nginx in prod (client_max_body_size, in
+// .ebextensions and .platform) is raised too: change them together, and the front
+// constant MAX_BUGS_REPORT_BYTES.
+const MaxBugsReportFileSize int64 = 50 << 20

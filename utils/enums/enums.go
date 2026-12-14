@@ -10,11 +10,16 @@ var HomologationType_value = map[string]int{
 	"INITIAL":     0,
 	"MAINTENANCE": 1,
 	"REGRESSION":  2,
+	// SMR and OS Upgrade (Cambios 11-Dic, point 5) follow an approved homologation, like Maintenance.
+	"SMR":        3,
+	"OS_UPGRADE": 4,
 }
 var HomologationType_key = map[int]string{
 	0: "Initial",
 	1: "Maintenance",
 	2: "Regression",
+	3: "SMR",
+	4: "OS Upgrade",
 }
 var HomologationPhase_value = map[string]int{
 	"PLANNING":         0,

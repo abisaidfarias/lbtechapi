@@ -33,6 +33,8 @@ type HomologationExpanded struct {
 	OsVersion          string             `bson:"os_version" json:"os_version"`
 	IsInternalProject  bool               `bson:"is_internal_project" json:"is_internal_project"`
 	ResultUrl          string             `bson:"result_url" json:"result_url"`
+	BugsReportUrl string `bson:"bugs_report_url" json:"bugs_report_url"`
+	TestingProgress *int `bson:"testing_progress" json:"testing_progress"`
 	Carrier            string             `bson:"carrier" json:"carrier"`
 	TestingType        string             `bson:"testing_type" json:"testing_type"`
 	Scope              string             `bson:"scope" json:"scope"`

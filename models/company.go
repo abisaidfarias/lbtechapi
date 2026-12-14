@@ -18,4 +18,11 @@ type Company struct {
 	RazonSocial string `bson:"razon_social,omitempty"`
 	// AllowSmrWithoutTesting lets the company request SMR without testing.
 	AllowSmrWithoutTesting bool `bson:"allow_smr_without_testing"`
+	// DefaultCarrier, when set, is the fixed carrier of the company's homologations
+	// (Millicom: TIGO). No omitempty, so clearing it in the form clears it here.
+	DefaultCarrier string `bson:"default_carrier"`
+	// HidePhoneInfo hides the Phone Info action in the company's homologations (Millicom).
+	HidePhoneInfo bool `bson:"hide_phone_info"`
+	// ShowTestingProgress shows the Testing % progress in the company's homologations (Samsung).
+	ShowTestingProgress bool `bson:"show_testing_progress"`
 }

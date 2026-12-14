@@ -27,7 +27,13 @@ type IHomologationService interface {
 	PhaseChange(string, *request.HomologationResume, string) error
 	GetHomologationFails(string) (*responses.TestFails, error)
 	CreateFailTestResult(string, *request.TestResultResume, string) error
-	UpdateDocument(string, *request.Homologation) error
+	// UpdateDocument sets the Test Result file URL.
+	UpdateDocument(id string, documentUrl string) error
+	// UpdateBugsReport sets the Bugs Report file URL.
+	UpdateBugsReport(id string, url string) error
+	// RequireInternalWrite fails with ErrorForbidden unless the user has an internal
+	// profile with canWriteHomologations: only LB uploads Test Result and Bugs Report.
+	RequireInternalWrite(userID string) error
 	Update(string, *request.Homologation) error
 	Delete(string) error
 	ExportHomologation(string) (bytes.Buffer, error)
@@ -43,6 +49,7 @@ type homologationService struct {
 	brandRepository        repositories.IBrandRepository
 	deviceRepository       repositories.IDeviceRepository
 	countryRepository      repositories.ICountryRepository
+	companyRepository      repositories.ICompanyRepository
 }
 
 // NewHomologationService is a constructor
@@ -52,7 +59,8 @@ func NewHomologationService(homologationRepository repositories.IHomologationRep
 	notificationRepository repositories.INotificationRepository,
 	brandRepository repositories.IBrandRepository,
 	deviceRepository repositories.IDeviceRepository,
-	countryRepository repositories.ICountryRepository) IHomologationService {
+	countryRepository repositories.ICountryRepository,
+	companyRepository repositories.ICompanyRepository) IHomologationService {
 	return &homologationService{
 		homologationRepository: homologationRepository,
 		testCategoryRepository: testCategoryRepository,
@@ -61,6 +69,7 @@ func NewHomologationService(homologationRepository repositories.IHomologationRep
 		brandRepository:        brandRepository,
 		deviceRepository:       deviceRepository,
 		countryRepository:      countryRepository,
+		companyRepository:      companyRepository,
 	}
 }
 
@@ -92,6 +101,13 @@ func (s *homologationService) Create(homologationRequest *request.Homologation, 
 		homologationRequest); !response {
 		return err, nil
 	}
+	// A company with a default carrier (Millicom: TIGO) always uses it, whatever was sent.
+	if company, err := s.companyRepository.GetById(homologationRequest.Company); err == nil && company != nil {
+		if carrier := strings.TrimSpace(company.DefaultCarrier); carrier != "" {
+			homologationRequest.Carrier = carrier
+		}
+	}
+
 	ids := functions.StringsToObjectIds(homologationRequest.TestCategories)
 	var categories []*responses.TestCategoryExpanded = []*responses.TestCategoryExpanded{}
 	if len(ids) > 0 {
@@ -229,6 +245,9 @@ func (s *homologationService) UpdateTestResult(id string, testResultRequest requ
 func (s *homologationService) PhaseChange(id string, homologationRequest *request.HomologationResume,
 	userID string) error {
 
+	if err := functions.ValidateTestingProgress(homologationRequest.TestingProgress); err != nil {
+		return err
+	}
 	homologation := mapping.HomologationRequestToHomologationResume(homologationRequest)
 
 	if homologation.CurrentPhase == enums.HomologationPhase_value["PLANNING"] {
@@ -314,12 +333,31 @@ func (s *homologationService) CreateFailTestResult(id string, testResultRequest 
 	go s.FailNotification(homologation, *testResultRequest, utils.CREATE, userID)
 	return nil
 }
-func (s *homologationService) UpdateDocument(id string, homologation *request.Homologation) error {
-
+func (s *homologationService) UpdateDocument(id string, documentUrl string) error {
 	homologationId, _ := primitive.ObjectIDFromHex(id)
-	err := s.homologationRepository.UpdateDocument(homologation.DocumentUrl, homologationId)
+	return s.homologationRepository.UpdateDocument("document_url", documentUrl, homologationId)
+}
+
+func (s *homologationService) UpdateBugsReport(id string, url string) error {
+	homologationId, _ := primitive.ObjectIDFromHex(id)
+	return s.homologationRepository.UpdateDocument("bugs_report_url", url, homologationId)
+}
+
+func (s *homologationService) RequireInternalWrite(userID string) error {
+	user, err := s.userRepository.GetByID(userID)
 	if err != nil {
 		return err
+	}
+	profile, err := s.userRepository.GetProfileByID(user.ID)
+	if err != nil {
+		return err
+	}
+	claims := make([]models.Claim, 0, len(profile.Claims))
+	for _, claim := range profile.Claims {
+		claims = append(claims, models.Claim{Name: claim.Name, Allow: claim.Allow})
+	}
+	if !profile.IsInternal || !functions.HasProfileClaim(claims, enums.CanWriteHomologations) {
+		return fmt.Errorf("%w", utils.ErrorForbidden)
 	}
 	return nil
 }

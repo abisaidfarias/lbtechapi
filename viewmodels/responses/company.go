@@ -16,6 +16,9 @@ type Company struct {
 	Rut                    string             `bson:"rut" json:"rut"`
 	RazonSocial            string             `bson:"razon_social" json:"razon_social"`
 	AllowSmrWithoutTesting bool               `bson:"allow_smr_without_testing" json:"allow_smr_without_testing"`
+	DefaultCarrier         string             `bson:"default_carrier" json:"default_carrier"`
+	HidePhoneInfo          bool               `bson:"hide_phone_info" json:"hide_phone_info"`
+	ShowTestingProgress    bool               `bson:"show_testing_progress" json:"show_testing_progress"`
 }
 
 // CompanyListItem is one row of GET /company: the company plus the

@@ -19,6 +19,9 @@ import (
 type IStorageService interface {
 	UploadFile([]byte) (string, error)
 	UploadUserFile([]byte, string) (responses.UploadFileResponse, error)
+	// UploadAnyFile stores a file of any format (no type whitelist) as a forced
+	// download (octet-stream + attachment), so the browser never renders it.
+	UploadAnyFile([]byte, string) (responses.UploadFileResponse, error)
 	// UploadFileWithKey uploads bytes using the given S3 object key (path inside the bucket).
 	UploadFileWithKey([]byte, string) (string, error)
 	// UploadFileWithKeyAndName uploads bytes using the given S3 object key, but sets
@@ -48,6 +51,26 @@ func (s *storageService) UploadFile(filesf []byte) (string, error) {
 		return "", err
 	}
 	return url, nil
+}
+
+func (s *storageService) UploadAnyFile(filesf []byte, originalFileName string) (responses.UploadFileResponse, error) {
+	var empty responses.UploadFileResponse
+	if err := utils.ValidateUploadOriginalFileName(originalFileName); err != nil {
+		return empty, err
+	}
+	key, storedFileName, displayOriginal, err := utils.BuildUniqueUploadKey(originalFileName, "")
+	if err != nil {
+		return empty, err
+	}
+	url, err := s.uploadToS3(filesf, key, displayOriginal, "application/octet-stream")
+	if err != nil {
+		return empty, err
+	}
+	return responses.UploadFileResponse{
+		URL:              url,
+		OriginalFileName: displayOriginal,
+		StoredFileName:   storedFileName,
+	}, nil
 }
 
 func (s *storageService) UploadUserFile(filesf []byte, originalFileName string) (responses.UploadFileResponse, error) {

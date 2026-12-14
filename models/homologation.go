@@ -34,10 +34,14 @@ type Homologation struct {
 	OsVersion          string             `bson:"os_version,omitempty"`
 	DocumentUrl        string             `bson:"document_url"`
 	ResultUrl          string             `bson:"result_url"`
+	// BugsReportUrl is the Bugs Report file (any format) uploaded by LB; clients only download it.
+	BugsReportUrl      string             `bson:"bugs_report_url,omitempty"`
 	Carrier            string             `bson:"carrier"`
 	TestingType        string             `bson:"testing_type"`
 	Scope              string             `bson:"scope"`
 	Comment            string             `bson:"comment"`
 	ApprovalTypeOption string             `bson:"approval_type_option"`
 	DashBoardPhase     int                `bson:"dashboard_phase"`
+	// TestingProgress is the manual Testing % (0..100); nil = automatic by business days.
+	TestingProgress    *int               `bson:"testing_progress,omitempty"`
 }

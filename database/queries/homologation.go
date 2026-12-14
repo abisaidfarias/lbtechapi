@@ -350,12 +350,22 @@ func UpdatePhaseChange(homologation *models.Homologation, oid primitive.ObjectID
 			},
 		},
 	}
+	// Testing % (Cambios 11-Dic, point 2): only touched when sent; -1 clears it (automatic).
+	if p := homologation.TestingProgress; p != nil {
+		if *p < 0 {
+			update = append(update, primitive.E{Key: "$unset", Value: primitive.D{{Key: "testing_progress", Value: ""}}})
+		} else {
+			set := update[0].Value.(primitive.D)
+			update[0].Value = append(set, primitive.E{Key: "testing_progress", Value: *p})
+		}
+	}
 	return filter, update
 }
 func GetHomologationByTestPlan(oid primitive.ObjectID) primitive.M {
 	return primitive.M{"test_plan": oid}
 }
-func UpdateDocument(documentUrl string, homologationId primitive.ObjectID) (primitive.M, primitive.D) {
+// UpdateDocument sets one file URL field (document_url or bugs_report_url).
+func UpdateDocument(field string, url string, homologationId primitive.ObjectID) (primitive.M, primitive.D) {
 
 	filter := primitive.M{
 		"_id": homologationId,
@@ -363,7 +373,7 @@ func UpdateDocument(documentUrl string, homologationId primitive.ObjectID) (prim
 	update := primitive.D{
 		{Key: "$set",
 			Value: primitive.D{
-				{Key: "document_url", Value: documentUrl},
+				{Key: field, Value: url},
 			},
 		},
 	}
